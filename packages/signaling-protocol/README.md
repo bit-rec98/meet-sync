@@ -41,6 +41,7 @@ All messages are JSON text. Every object is strict: an unknown field makes a mes
 | `answer`        | `to`, `sdp`                                  | Relayed to the peer `to`.                                     |
 | `ice-candidate` | `to`, `candidate` (an `RTCIceCandidateInit`) | Relayed to the peer `to`.                                     |
 | `media-state`   | `audioEnabled`, `videoEnabled`               | Mute and camera state, shown to the other participants.       |
+| `set-block`     | `peerId`, `blocked`                          | Block or unblock the person behind a peer of the room.        |
 
 ### Server to client
 
@@ -50,13 +51,22 @@ All messages are JSON text. Every object is strict: an unknown field makes a mes
 | `peer-joined`      | `peer`                                   | Someone joined. They will send you an offer.                   |
 | `peer-left`        | `peerId`                                 | Someone left or lost their connection.                         |
 | `peer-media-state` | `peerId`, `audioEnabled`, `videoEnabled` | Someone muted or turned their camera on or off.                |
+| `peer-block-state` | `peerId`, `blockedByYou`                 | You blocked or unblocked someone in the room (only to you).    |
 | `offer`, `answer`  | `from`, `sdp`                            | Relayed from another participant.                              |
 | `ice-candidate`    | `from`, `candidate`                      | Relayed from another participant.                              |
 | `bye`              | `reason`                                 | The server is about to close the connection (see below).       |
 | `error`            | `code`                                   | A message was refused (see below).                             |
 
 A **peer** is a connection, identified by an id the server generates (`selfId`). A peer has `id`,
-`displayName`, `media`, `audioEnabled` and `videoEnabled`. User ids and email addresses are never sent.
+`displayName`, `media`, `audioEnabled` and `videoEnabled`, and `blockedByYou: true` only in the copy sent to
+someone who blocked that person. User ids and email addresses are never sent.
+
+**Blocking (ADR-008).** `set-block` names a peer of the caller's own room; the server finds the user behind
+it (so clients still never learn user ids), saves or removes the block, and answers `peer-block-state` to every
+connection of the caller. A peer outside the room, or the caller's own peer, gets `unknown_peer`. Blocks made
+on the website reach an open call the same way. Nobody is ever told that they were blocked: `blockedByYou`
+and `peer-block-state` go only to the person who blocked. A blocked person's chat is hidden by the blocker's
+browser; their audio and video are not affected.
 
 The sender of a relayed message (`from`) is always set by the server. A client that sends a `from` field,
 or anything else the schema does not allow, is disconnected.

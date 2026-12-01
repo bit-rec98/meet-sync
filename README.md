@@ -10,7 +10,8 @@ was lost.
 
 **Implemented:** accounts and meetings, through the REST API (with rate limiting) and a web interface in
 English and Spanish; the **signaling server** (WebSocket, tickets, rooms); and the **call screen** (camera,
-microphone, one WebRTC connection per participant, mute and camera controls).
+microphone, one WebRTC connection per participant, mute and camera controls, and an end-to-end encrypted
+chat); and **blocking** people.
 **Not implemented yet:** everything under "Planned features". Calls have been tried with real browsers
 (Chrome) on one machine; they have not been tried across different networks, with a TURN server, or in
 Firefox and Safari.
@@ -24,16 +25,19 @@ Firefox and Safari.
 - Signaling server: the part of a call that goes through the server (who is in the call, and relaying
   the messages browsers need to connect to each other). See [Calls](#calls-signaling-server).
 - Call screen: join a meeting's call with camera and microphone (or microphone only), with mute and camera
-  controls. See [The call screen](#the-call-screen).
+  controls, and an end-to-end encrypted chat. See [The call screen](#the-call-screen).
+- Blocking people: hide someone's chat; they are never told. See [Blocking people](#blocking-people).
 
 ## Planned features
 
+- Direct messages between users who share a meeting, after the recipient accepts a request; end-to-end
+  between the two browsers, and stopped by blocking.
 - Public deployment (the web app as a static site, the API and database on free hosting), with a TURN server
   for people behind restrictive networks.
 - Ending a meeting for everyone, and reconnecting automatically after a dropped connection.
 
-Out of scope for the first version: text chat, screen sharing, recording, guest access, video calls
-above the video participant limit.
+Out of scope for the first version: chat history or offline delivery (nothing is stored), screen sharing,
+recording, guest access, video calls above the video participant limit.
 
 ## Technology stack
 
@@ -270,6 +274,23 @@ How it works, briefly:
 - **Limits of this version:** a dropped connection ends the call and the person rejoins by hand; there is no
   device picker or screen sharing; chat has no history, attachments or direct messages yet; the mesh is meant for the room sizes above, not for more.
 
+## Blocking people
+
+Anyone can block a person they share a meeting with, in any state (scheduled, in progress, finished or
+cancelled), from the meeting details or from that person's tile in a call. Both ask for confirmation first. The
+**Blocked people** page (linked in the header) lists your blocks and lets you unblock.
+
+- **What it does now:** you stop seeing the person's chat messages in calls, including their earlier messages in
+  the current call. Their audio and video are not affected. When direct messages are added, a block will also stop
+  message requests and messages in both directions.
+- **The blocked person is never told.** Nothing about a block is sent to them, and they cannot list who blocked them.
+- **Stored:** who blocked whom, and when (`user_blocks`), deleted with either account. Nothing else.
+- **API:** `PUT /api/v1/blocks/{userId}`, `DELETE /api/v1/blocks/{userId}` and `GET /api/v1/blocks` (see
+  `apps/api/openapi.yaml`). An unknown user, someone you share no meeting with, and yourself all get the same
+  `404`, so blocking cannot reveal whether an account exists. Limited to 60 changes per hour per user.
+- In a call, the signaling protocol carries the block for the blocker only (`blockedByYou`, `set-block`,
+  `peer-block-state`; see `packages/signaling-protocol/README.md`).
+
 ## Testing and quality checks
 
 ```bash
@@ -305,7 +326,8 @@ apps/web   React single-page app
            src/auth    session state, route guards, login/register form logic
            src/i18n    English and Spanish texts, language detection
            src/meetings  meeting forms, dates and time zones, validation, data loading
-           src/calls   the call: camera and WebRTC logic, signaling connection, tiles and controls
+           src/calls   the call: camera and WebRTC logic, signaling connection, tiles, controls and chat
+           src/blocks  blocking people: the Block button and the API hook
            src/forms   shared form logic (validation, field problems, submission)
            src/pages   screens; src/components shared UI pieces
 packages/signaling-protocol   WebSocket message schemas and types shared by the API and the web app
