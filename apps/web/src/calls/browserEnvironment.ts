@@ -1,5 +1,5 @@
 import { buildSignalingUrl, openSignalingChannel, type WebSocketLike } from './signalingChannel';
-import type { CallEnvironment, PeerConnectionLike, StreamLike } from './types';
+import type { CallEnvironment, DataChannelLike, PeerConnectionLike, StreamLike } from './types';
 
 function configuredSignalingUrl(): string | undefined {
   const value: unknown = import.meta.env['VITE_SIGNALING_URL'];
@@ -27,10 +27,26 @@ function adaptWebSocket(address: string): WebSocketLike {
   return adapted;
 }
 
+/** The browser's RTCDataChannel, with a message handler that takes only what the chat reads. */
+function adaptDataChannel(channel: RTCDataChannel): DataChannelLike {
+  const adapted: DataChannelLike = {
+    get readyState() {
+      return channel.readyState;
+    },
+    send: (data) => channel.send(data),
+    close: () => channel.close(),
+    onmessage: null,
+  };
+  channel.onmessage = (event: MessageEvent<unknown>) => adapted.onmessage?.({ data: event.data });
+  return adapted;
+}
+
 /** The browser's RTCPeerConnection, with handlers that take only what the call logic reads. */
 function adaptPeerConnection(configuration: RTCConfiguration): PeerConnectionLike {
   const connection = new RTCPeerConnection(configuration);
   const adapted: PeerConnectionLike = {
+    createDataChannel: (label, options) =>
+      adaptDataChannel(connection.createDataChannel(label, options)),
     addTrack: (track, stream) =>
       connection.addTrack(track as MediaStreamTrack, stream as MediaStream),
     createOffer: () => connection.createOffer(),

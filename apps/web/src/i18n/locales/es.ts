@@ -225,6 +225,22 @@ export const es: Translations = {
       turnCameraOn: 'Encender cámara',
       leave: 'Salir de la llamada',
     },
+    chat: {
+      title: 'Chat',
+      notSaved:
+        'Los mensajes van directamente a las personas que están ahora en la llamada, cifrados de extremo a extremo. No se guardan en ningún lugar y desaparecen cuando termina la llamada.',
+      messages: 'Mensajes',
+      empty: 'Todavía no hay mensajes.',
+      you: 'Tú',
+      label: 'Mensaje',
+      send: 'Enviar',
+      notDelivered: 'No se entregó a: {{names}}',
+      problems: {
+        invalid: 'Escribe un mensaje de hasta 2000 caracteres.',
+        too_fast: 'Estás enviando mensajes demasiado rápido. Espera un momento.',
+        not_in_call: 'Ya no estás en la llamada.',
+      },
+    },
     announce: {
       joined: '{{name}} se unió a la llamada.',
       left: '{{name}} salió de la llamada.',

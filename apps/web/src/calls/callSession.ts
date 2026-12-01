@@ -1,11 +1,25 @@
-import type { IceServer, Media, Peer, ServerMessage } from '@meet-sync/signaling-protocol';
+import {
+  CHAT_CHANNEL_ID,
+  CHAT_CHANNEL_LABEL,
+  encodeChatMessage,
+  normalizeChatText,
+  parseChatMessage,
+  type IceServer,
+  type Media,
+  type Peer,
+  type ServerMessage,
+} from '@meet-sync/signaling-protocol';
 import { ApiError } from '../api/errors';
 import { maxVideoBitrate } from './bitrate';
+import { createChatRate } from './chatRate';
 import { classifyMediaError, localMediaConstraints } from './media';
 import type {
   CallEnvironment,
   CallSession,
   CallState,
+  ChatEntry,
+  ChatSendResult,
+  DataChannelLike,
   EndReason,
   IceCandidateInit,
   PeerConnectionLike,
@@ -23,7 +37,12 @@ export type CallSessionDependencies = {
     iceServers(): Promise<IceServer[]>;
   };
   meetingId: string;
+  /** The clock for chat rate limits and message times; tests replace it. */
+  now?: () => number;
 };
+
+/** Messages kept on screen; older ones are dropped so a long call cannot use unbounded memory. */
+export const MAX_CHAT_ENTRIES = 500;
 
 type PeerEntry = {
   info: Peer;
@@ -33,6 +52,9 @@ type PeerEntry = {
   hasRemoteDescription: boolean;
   stream: StreamLike | null;
   connection: PeerConnectionStatus;
+  /** The end-to-end chat channel with this person, and how fast they may send. */
+  chat: DataChannelLike;
+  chatRate: ReturnType<typeof createChatRate>;
 };
 
 /** What the screen shows before anything has happened: the lobby. */
@@ -47,6 +69,7 @@ export const INITIAL_STATE: CallState = {
   startFailure: null,
   endReason: null,
   lastRoomEvent: null,
+  chat: [],
 };
 
 // What the server's close codes mean, for when the connection closes without a preceding message.
@@ -112,6 +135,7 @@ export function createCallSession({
   environment,
   api,
   meetingId,
+  now = Date.now,
 }: CallSessionDependencies): CallSession {
   let state: CallState = INITIAL_STATE;
   const listeners = new Set<() => void>();
@@ -121,6 +145,8 @@ export function createCallSession({
   let iceServers: IceServer[] = [];
   let disposed = false;
   let nextRoomEventId = 1;
+  let nextChatId = 1;
+  const ownChatRate = createChatRate(now);
 
   function update(patch: Partial<CallState>): void {
     state = { ...state, ...patch };
@@ -146,12 +172,7 @@ export function createCallSession({
 
   /** Releases everything the call holds, without changing what the screen shows. */
   function releaseResources(): void {
-    for (const entry of peers.values()) {
-      entry.pc.onicecandidate = null;
-      entry.pc.ontrack = null;
-      entry.pc.onconnectionstatechange = null;
-      entry.pc.close();
-    }
+    for (const entry of peers.values()) closePeer(entry);
     peers.clear();
     stopStream(localStream);
     localStream = null;
@@ -166,7 +187,8 @@ export function createCallSession({
   function endCall(reason: EndReason): void {
     if (state.phase === 'ended') return;
     releaseResources();
-    update({ phase: 'ended', endReason: reason, peers: [], localStream: null });
+    // The chat ends with the call: nothing is kept (ADR-008).
+    update({ phase: 'ended', endReason: reason, peers: [], localStream: null, chat: [] });
   }
 
   function failStart(reason: StartFailure): void {
@@ -177,7 +199,48 @@ export function createCallSession({
       startFailure: reason,
       peers: [],
       localStream: null,
+      chat: [],
     });
+  }
+
+  // --- Chat (end-to-end over data channels; the server never sees it) --------------------------
+
+  function appendChat(entry: Omit<ChatEntry, 'id' | 'at'>): void {
+    const added: ChatEntry = { ...entry, id: nextChatId++, at: new Date(now()) };
+    update({ chat: [...state.chat, added].slice(-MAX_CHAT_ENTRIES) });
+  }
+
+  /** A receiver protects itself: anything malformed, too large or too fast is dropped unseen. */
+  function receiveChat(entry: PeerEntry, data: unknown): void {
+    if (state.phase !== 'in-call' || peers.get(entry.info.id) !== entry) return;
+    if (!entry.chatRate.take()) return;
+    const message = parseChatMessage(data);
+    if (!message) return;
+    // The sender is whoever owns this connection; a message cannot claim to be from someone else.
+    appendChat({ author: entry.info.displayName, self: false, text: message.text, missedBy: [] });
+  }
+
+  function sendChat(text: string): ChatSendResult {
+    if (state.phase !== 'in-call') return 'not_in_call';
+    const normalized = normalizeChatText(text);
+    const encoded = normalized === null ? null : encodeChatMessage(normalized);
+    if (normalized === null || encoded === null) return 'invalid';
+    if (!ownChatRate.take()) return 'too_fast';
+    const missedBy: string[] = [];
+    for (const entry of peers.values()) {
+      let delivered = false;
+      if (entry.chat.readyState === 'open') {
+        try {
+          entry.chat.send(encoded);
+          delivered = true;
+        } catch {
+          // The channel closed between the check and the send.
+        }
+      }
+      if (!delivered) missedBy.push(entry.info.displayName);
+    }
+    appendChat({ author: '', self: true, text: normalized, missedBy });
+    return 'sent';
   }
 
   // --- Connections to the other participants ----------------------------------------------------
@@ -244,8 +307,15 @@ export function createCallSession({
 
   function addPeer(info: Peer, initiator: boolean): void {
     if (!localStream) return;
-    peers.get(info.id)?.pc.close(); // never expected, but never leave a stray connection behind
+    const stray = peers.get(info.id);
+    if (stray) closePeer(stray); // never expected, but never leave a stray connection behind
     const pc = environment.createPeerConnection({ iceServers });
+    // Created before any offer or answer, with the agreed id on both ends, so no handshake is needed.
+    const chat = pc.createDataChannel(CHAT_CHANNEL_LABEL, {
+      negotiated: true,
+      id: CHAT_CHANNEL_ID,
+      ordered: true,
+    });
     const entry: PeerEntry = {
       info: { ...info },
       pc,
@@ -253,8 +323,11 @@ export function createCallSession({
       hasRemoteDescription: false,
       stream: null,
       connection: 'connecting',
+      chat,
+      chatRate: createChatRate(now),
     };
     peers.set(info.id, entry);
+    chat.onmessage = (event) => receiveChat(entry, event.data);
 
     for (const track of localStream.getTracks()) pc.addTrack(track, localStream);
 
@@ -282,13 +355,19 @@ export function createCallSession({
     void applyVideoBitrate();
   }
 
-  function removePeer(peerId: string): PeerEntry | null {
-    const entry = peers.get(peerId);
-    if (!entry) return null;
+  function closePeer(entry: PeerEntry): void {
+    entry.chat.onmessage = null;
+    entry.chat.close();
     entry.pc.onicecandidate = null;
     entry.pc.ontrack = null;
     entry.pc.onconnectionstatechange = null;
     entry.pc.close();
+  }
+
+  function removePeer(peerId: string): PeerEntry | null {
+    const entry = peers.get(peerId);
+    if (!entry) return null;
+    closePeer(entry);
     peers.delete(peerId);
     publishPeers();
     void applyVideoBitrate();
@@ -463,6 +542,8 @@ export function createCallSession({
       update({ cameraEnabled: enabled });
       shareMediaState();
     },
+
+    sendChat,
 
     leave() {
       if (state.phase !== 'in-call') return;

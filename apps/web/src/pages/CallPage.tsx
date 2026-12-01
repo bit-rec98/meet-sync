@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/useAuth';
 import { CallControls } from '../calls/CallControls';
+import { ChatPanel } from '../calls/ChatPanel';
 import type { EndReason } from '../calls/types';
 import { useCall } from '../calls/useCall';
 import { VideoTile } from '../calls/VideoTile';
@@ -160,6 +161,8 @@ function CallRoom({ meeting }: { meeting: Meeting }) {
           onToggleCamera={call.toggleCamera}
           onLeave={call.leave}
         />
+
+        <ChatPanel entries={state.chat} onSend={call.sendChat} />
 
         <div role="status" aria-live="polite" className="sr-only">
           {announcement}

@@ -221,6 +221,22 @@ export const en = {
       turnCameraOn: 'Turn camera on',
       leave: 'Leave call',
     },
+    chat: {
+      title: 'Chat',
+      notSaved:
+        'Messages go straight to the people in the call right now, encrypted end to end. They are not saved anywhere and disappear when the call ends.',
+      messages: 'Messages',
+      empty: 'No messages yet.',
+      you: 'You',
+      label: 'Message',
+      send: 'Send',
+      notDelivered: 'Not delivered to: {{names}}',
+      problems: {
+        invalid: 'Write a message of up to 2000 characters.',
+        too_fast: 'You are sending messages too quickly. Wait a moment.',
+        not_in_call: 'You are no longer in the call.',
+      },
+    },
     announce: {
       joined: '{{name}} joined the call.',
       left: '{{name}} left the call.',

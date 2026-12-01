@@ -29,8 +29,19 @@ export interface SenderLike {
   setParameters(parameters: { encodings?: { maxBitrate?: number }[] }): Promise<void>;
 }
 
+/** A WebRTC data channel, as the chat needs it. */
+export interface DataChannelLike {
+  readonly readyState: string;
+  send(data: string): void;
+  close(): void;
+  onmessage: ((event: { data: unknown }) => void) | null;
+}
+
+export type DataChannelOptions = { negotiated: true; id: number; ordered: true };
+
 export interface PeerConnectionLike {
   addTrack(track: TrackLike, stream: StreamLike): unknown;
+  createDataChannel(label: string, options: DataChannelOptions): DataChannelLike;
   createOffer(): Promise<{ sdp?: string }>;
   createAnswer(): Promise<{ sdp?: string }>;
   setLocalDescription(description: { type: 'offer' | 'answer'; sdp?: string }): Promise<void>;
@@ -97,6 +108,22 @@ export type PeerView = {
   connection: PeerConnectionStatus;
 };
 
+/** One chat message, as shown. Kept only in memory, and only while the call lasts. */
+export type ChatEntry = {
+  id: number;
+  /** Display name of the sender, as the server supplied it for that connection. */
+  author: string;
+  self: boolean;
+  text: string;
+  /** When this browser sent or received it. */
+  at: Date;
+  /** For your own messages: the people whose chat connection was not open, so they did not get it. */
+  missedBy: string[];
+};
+
+/** What happened to a message the user tried to send. */
+export type ChatSendResult = 'sent' | 'invalid' | 'too_fast' | 'not_in_call';
+
 export type CallPhase = 'lobby' | 'starting' | 'in-call' | 'ended';
 
 /** Something that happened in the room, for announcing to people who cannot see the screen. */
@@ -117,6 +144,8 @@ export type CallState = {
   /** Set when the phase is `ended`. */
   endReason: EndReason | null;
   lastRoomEvent: RoomEvent | null;
+  /** The chat of this call, oldest first (at most the latest 500 messages). */
+  chat: ChatEntry[];
 };
 
 export type CallSession = {
@@ -126,6 +155,8 @@ export type CallSession = {
   start(media: Media): Promise<void>;
   toggleMicrophone(): void;
   toggleCamera(): void;
+  /** Sends a chat message to everyone else in the call, end-to-end. */
+  sendChat(text: string): ChatSendResult;
   /** The user ends the call. */
   leave(): void;
   /** The screen went away: ends everything quietly. Safe to call more than once. */

@@ -2,7 +2,7 @@ import type { Media } from '@meet-sync/signaling-protocol';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createCallSession } from './callSession';
 import { useCallEnvironment } from './environmentContext';
-import type { CallState } from './types';
+import type { CallState, ChatSendResult } from './types';
 import { useCallsApi } from './useCallsApi';
 
 export type UseCall = {
@@ -10,6 +10,7 @@ export type UseCall = {
   start(media: Media): void;
   toggleMicrophone(): void;
   toggleCamera(): void;
+  sendChat(text: string): ChatSendResult;
   leave(): void;
   /** Back to the lobby with a fresh session, after a call ended. */
   reset(): void;
@@ -49,6 +50,7 @@ export function useCall(meetingId: string): UseCall {
     start: useCallback((media) => void session.start(media), [session]),
     toggleMicrophone: session.toggleMicrophone,
     toggleCamera: session.toggleCamera,
+    sendChat: session.sendChat,
     leave: session.leave,
     reset,
   };

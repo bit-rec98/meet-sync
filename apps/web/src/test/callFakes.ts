@@ -1,6 +1,8 @@
 import type { ClientMessage, IceServer, ServerMessage } from '@meet-sync/signaling-protocol';
 import type {
   CallEnvironment,
+  DataChannelLike,
+  DataChannelOptions,
   IceCandidateInit,
   PeerConnectionLike,
   SenderLike,
@@ -41,10 +43,41 @@ export class FakeSender implements SenderLike {
   }
 }
 
+export class FakeDataChannel implements DataChannelLike {
+  readyState = 'connecting';
+  readonly sent: string[] = [];
+  closed = false;
+  failSend = false;
+  onmessage: DataChannelLike['onmessage'] = null;
+  constructor(
+    readonly label: string,
+    readonly options: DataChannelOptions,
+  ) {}
+  send(data: string): void {
+    if (this.failSend) throw new Error('channel closed');
+    this.sent.push(data);
+  }
+  close(): void {
+    this.closed = true;
+    this.readyState = 'closed';
+  }
+  /** The channel opened. */
+  open(): void {
+    this.readyState = 'open';
+  }
+  /** The other person sent something. */
+  receive(data: unknown): void {
+    this.onmessage?.({ data });
+  }
+}
+
 export class FakePeerConnection implements PeerConnectionLike {
   readonly addedTracks: TrackLike[] = [];
   readonly senders: FakeSender[] = [];
   readonly addedCandidates: IceCandidateInit[] = [];
+  readonly dataChannels: FakeDataChannel[] = [];
+  /** The order things happened in, to check that the chat channel exists before negotiation. */
+  readonly steps: string[] = [];
   localDescription: { type: string; sdp?: string } | null = null;
   remoteDescription: { type: string; sdp: string } | null = null;
   closed = false;
@@ -59,6 +92,18 @@ export class FakePeerConnection implements PeerConnectionLike {
     readonly index: number,
   ) {}
 
+  createDataChannel(label: string, options: DataChannelOptions): FakeDataChannel {
+    this.steps.push('createDataChannel');
+    const channel = new FakeDataChannel(label, options);
+    this.dataChannels.push(channel);
+    return channel;
+  }
+  /** The chat channel (the first data channel). */
+  get chat(): FakeDataChannel {
+    const channel = this.dataChannels[0];
+    if (!channel) throw new Error('No data channel was created');
+    return channel;
+  }
   addTrack(track: TrackLike): unknown {
     this.addedTracks.push(track);
     const sender = new FakeSender(track);
@@ -66,6 +111,7 @@ export class FakePeerConnection implements PeerConnectionLike {
     return sender;
   }
   async createOffer(): Promise<{ sdp?: string }> {
+    this.steps.push('createOffer');
     if (this.failOffer) throw new Error('cannot create an offer');
     return { sdp: `offer-from-connection-${this.index}` };
   }
@@ -82,6 +128,7 @@ export class FakePeerConnection implements PeerConnectionLike {
     type: 'offer' | 'answer';
     sdp: string;
   }): Promise<void> {
+    this.steps.push('setRemoteDescription');
     this.remoteDescription = description;
   }
   async addIceCandidate(candidate: IceCandidateInit): Promise<void> {

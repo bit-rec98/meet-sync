@@ -73,6 +73,10 @@ async function inCall(
   return context;
 }
 
+/** The participant tiles (other lists on the page, such as the chat, are not tiles). */
+const tiles = () =>
+  within(screen.getByRole('list', { name: 'Participants' })).getAllByRole('listitem');
+
 const heading = (name: string) => screen.findByRole('heading', { name, level: 1 });
 
 describe('the lobby', () => {
@@ -202,7 +206,7 @@ describe('during the call', () => {
       audioEnabled: false,
       videoEnabled: true,
     });
-    const own = screen.getAllByRole('listitem')[0]!;
+    const own = tiles()[0]!;
     expect(own.textContent).toContain('Microphone off');
 
     await user.click(screen.getByRole('button', { name: 'Turn microphone on' }));
@@ -214,7 +218,7 @@ describe('during the call', () => {
     await user.click(screen.getByRole('button', { name: 'Turn camera off' }));
     expect(screen.getByRole('button', { name: 'Turn camera on' })).toBeTruthy();
     expect(environment.streams[0]?.getVideoTracks()[0]?.enabled).toBe(false);
-    expect(screen.getAllByRole('listitem')[0]!.textContent).toContain('Camera off');
+    expect(tiles()[0]!.textContent).toContain('Camera off');
   });
 
   it('has no camera button when joined with the microphone only', async () => {
@@ -236,7 +240,7 @@ describe('during the call', () => {
       audioEnabled: false,
       videoEnabled: false,
     });
-    const ben = () => screen.getAllByRole('listitem')[1]!.textContent ?? '';
+    const ben = () => tiles()[1]!.textContent ?? '';
     expect(ben()).toContain('Microphone off');
     expect(ben()).toContain('Camera off');
 
@@ -253,11 +257,11 @@ describe('during the call', () => {
 
     await emit(environment, { type: 'peer-joined', peer: peer(PEER_A, 'Ben Brown') });
     expect(live.textContent).toBe('Ben Brown joined the call.');
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(tiles()).toHaveLength(2);
 
     await emit(environment, { type: 'peer-left', peerId: PEER_A });
     expect(live.textContent).toBe('Ben Brown left the call.');
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(tiles()).toHaveLength(1);
     expect(document.activeElement).toBe(before);
   });
 });
@@ -419,5 +423,73 @@ describe('in Spanish', () => {
 
     await emit(environment, { type: 'bye', reason: 'meeting_cancelled' });
     expect(await screen.findByText('El anfitrión canceló la reunión.')).toBeTruthy();
+  });
+});
+
+describe('the chat', () => {
+  const chat = (text: string) => JSON.stringify({ type: 'chat', text });
+
+  it('says that messages are not saved, and starts empty', async () => {
+    await inCall();
+    const panel = screen.getByRole('region', { name: 'Chat' });
+    expect(panel.textContent).toContain('not saved anywhere');
+    expect(within(panel).getByText('No messages yet.')).toBeTruthy();
+  });
+
+  it('sends with the button, clears the box, and shows the message as yours', async () => {
+    const { environment, user } = await inCall();
+    await act(async () => environment.connections[0]!.chat.open());
+    await user.type(screen.getByLabelText('Message'), 'Hello Ben');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(environment.connections[0]!.chat.sent).toEqual([chat('Hello Ben')]);
+    const log = screen.getByRole('log', { name: 'Messages' });
+    expect(log.textContent).toContain('You');
+    expect(log.textContent).toContain('Hello Ben');
+    expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('sends with Enter and keeps Shift+Enter for a new line', async () => {
+    const { environment, user } = await inCall();
+    await act(async () => environment.connections[0]!.chat.open());
+    await user.type(
+      screen.getByLabelText('Message'),
+      'line one{Shift>}{Enter}{/Shift}line two{Enter}',
+    );
+    expect(environment.connections[0]!.chat.sent).toEqual([chat('line one\nline two')]);
+  });
+
+  it('shows messages from others with their name, as plain text', async () => {
+    const { environment } = await inCall();
+    await act(async () => environment.connections[0]!.chat.receive(chat('<b>hi</b> from Ben')));
+    const log = screen.getByRole('log', { name: 'Messages' });
+    expect(log.textContent).toContain('Ben Brown');
+    expect(log.textContent).toContain('<b>hi</b> from Ben');
+    expect(log.querySelector('b')).toBeNull();
+  });
+
+  it('says who did not receive a message', async () => {
+    const { user } = await inCall(); // the channel to Ben is still connecting
+    await user.type(screen.getByLabelText('Message'), 'Anyone?{Enter}');
+    expect(screen.getByText('Not delivered to: Ben Brown')).toBeTruthy();
+  });
+
+  it('explains an empty message instead of sending it', async () => {
+    const { environment, user } = await inCall();
+    await user.type(screen.getByLabelText('Message'), '   {Enter}');
+    expect(screen.getByText('Write a message of up to 2000 characters.')).toBeTruthy();
+    expect(environment.connections[0]!.chat.sent).toEqual([]);
+  });
+
+  it('is in Spanish too', async () => {
+    const { environment, user } = open({ language: 'es' });
+    await user.click(await screen.findByRole('button', { name: 'Unirme con cámara y micrófono' }));
+    await waitFor(() => expect(environment.channel.sent.length).toBe(1));
+    await emit(environment, { type: 'joined', selfId: SELF, peers: [peer(PEER_A, 'Ben Brown')] });
+    await screen.findByRole('group', { name: 'Controles de la llamada' });
+    await act(async () => environment.connections[0]!.chat.open());
+    expect(screen.getByRole('region', { name: 'Chat' }).textContent).toContain('No se guardan');
+    await user.type(screen.getByLabelText('Mensaje'), 'Hola{Enter}');
+    expect(screen.getByRole('log', { name: 'Mensajes' }).textContent).toContain('Tú');
   });
 });
