@@ -96,6 +96,21 @@ meeting), `removed` (the host removed you, or you left the meeting through the A
 - Reconnecting is a new ticket and a new `join`; the older connection of the same user is replaced.
 - Joining is refused after the meeting's end time, but people already in the call are not cut off.
 
+## Chat in a call (not through the server)
+
+Chat does not use this WebSocket. Each pair of participants creates a WebRTC data channel on the connection
+they already share, so the text is end-to-end encrypted like the media and the server never sees it (ADR-008).
+
+- Both ends create the channel themselves, with `label: CHAT_CHANNEL_LABEL` (`"chat"`), `id: CHAT_CHANNEL_ID`
+  (`0`), `negotiated: true` and `ordered: true`, **before** making the offer or applying the remote offer. With an
+  agreed id there is nothing to announce and no race.
+- A message is `{ "type": "chat", "text": "..." }` and nothing else. It names no sender: the sender is the peer
+  the connection belongs to. `encodeChatMessage(text)` builds one (or returns null for an invalid text) and
+  `parseChatMessage(data)` accepts only exactly that shape.
+- Text: trimmed, 1 to `CHAT_MAX_LENGTH` (2000) characters, no control characters except the line break
+  (`normalizeChatText`). Receivers refuse anything over `CHAT_MAX_RAW_LENGTH` before parsing.
+- Rate: `CHAT_RATE` (a burst of 5, then one per second). Senders hold themselves to it and receivers drop the excess.
+
 ## Using it
 
 ```ts

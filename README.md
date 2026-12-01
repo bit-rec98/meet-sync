@@ -51,6 +51,8 @@ above the video participant limit.
 - **Media** (audio/video) travels directly between browsers over WebRTC, encrypted with DTLS-SRTP.
   It does not pass through the application server (a TURN relay is used only when a direct
   connection is impossible).
+- **Chat in a call** also travels directly between browsers, over WebRTC data channels on the same
+  connections, so it is end-to-end encrypted too. The server never sees it, and nothing is saved.
 - **WebSockets** carry _signaling_: presence (who joined or left) and the messages peers
   exchange to set up WebRTC connections.
 - **REST over HTTPS** handles accounts, authentication, and meeting management.
@@ -238,7 +240,7 @@ uses are in [`apps/api/openapi.yaml`](apps/api/openapi.yaml).
    or the meeting is cancelled or over, the page says so.
 2. **In the call.** One tile per participant (name, and "Microphone off" / "Camera off" / connection problems
    written out, not only drawn), a list that announces arrivals and departures politely, and the controls:
-   microphone, camera and leave. Your own tile is muted and mirrored.
+   microphone, camera and leave. Your own tile is muted and mirrored. Below them, the **chat**.
 3. **Ended.** The reason is shown and read out (you left, you joined from another tab, the host removed you or
    cancelled the meeting, the call is full, the service is restarting, the connection was lost), with a
    **Rejoin** button when joining again can work.
@@ -251,6 +253,14 @@ How it works, briefly:
 - Because every participant uploads a separate video to each of the others, the video bitrate per connection
   is capped by room size: 800 kbps for one other person, 400 kbps in a full four-person room (down to a
   150 kbps floor).
+- **Chat** goes over a WebRTC data channel on each of those connections, created on both ends before the offer
+  with an agreed id, so it needs no extra handshake. It is end-to-end encrypted (DTLS) like the media and never
+  passes through the server; nothing is stored anywhere, people who join later see only later messages, and
+  the chat disappears when the call ends. Messages are text, up to 2000 characters, and the sender is always the
+  person the connection belongs to (a message cannot name a sender). Because the server is not involved, each
+  **receiver** enforces the limits: it drops malformed or oversized messages and senders over 5 messages in a
+  burst then 1 per second; senders hold themselves to the same rate. A message a participant did not get (their
+  connection was not ready) is marked "Not delivered to ..." for the sender.
 - Leaving the screen, by any route, ends the call and releases the camera and microphone.
 - The call logic (`apps/web/src/calls/callSession.ts`) does not touch the browser directly: the camera, WebRTC
   and WebSocket are passed in, which is how it is tested without a browser.
@@ -258,7 +268,7 @@ How it works, briefly:
   is built, is the WebSocket address of the API in production. Without it the address is derived from the page,
   which is what the development proxy needs. See `apps/web/.env.example`.
 - **Limits of this version:** a dropped connection ends the call and the person rejoins by hand; there is no
-  device picker, screen sharing or chat; the mesh is meant for the room sizes above, not for more.
+  device picker or screen sharing; chat has no history, attachments or direct messages yet; the mesh is meant for the room sizes above, not for more.
 
 ## Testing and quality checks
 
