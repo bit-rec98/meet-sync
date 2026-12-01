@@ -202,6 +202,7 @@ describe('connecting to the people already in the call', () => {
         videoEnabled: true,
         stream: null,
         connection: 'connecting',
+        blockedByYou: false,
       },
     ]);
   });

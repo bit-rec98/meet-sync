@@ -11,6 +11,7 @@ export type UseCall = {
   toggleMicrophone(): void;
   toggleCamera(): void;
   sendChat(text: string): ChatSendResult;
+  setBlock(peerId: string, blocked: boolean): void;
   leave(): void;
   /** Back to the lobby with a fresh session, after a call ended. */
   reset(): void;
@@ -51,6 +52,7 @@ export function useCall(meetingId: string): UseCall {
     toggleMicrophone: session.toggleMicrophone,
     toggleCamera: session.toggleCamera,
     sendChat: session.sendChat,
+    setBlock: session.setBlock,
     leave: session.leave,
     reset,
   };

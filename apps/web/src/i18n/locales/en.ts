@@ -14,6 +14,7 @@ export const en = {
   nav: {
     logout: 'Log out',
     signedInAs: 'Signed in as {{name}}',
+    blocked: 'Blocked people',
   },
   fields: {
     email: 'Email',
@@ -251,6 +252,29 @@ export const en = {
     emailLabel: 'Email of a registered user',
     submit: 'Invite',
     submitting: 'Inviting…',
+  },
+  blocks: {
+    title: 'Blocked people',
+    intro:
+      'You do not see the chat messages of people you blocked. They are not told that you blocked them, and you can unblock them at any time.',
+    none: 'You have not blocked anyone.',
+    blockedOn: 'Blocked on {{date}}',
+    block: 'Block',
+    blockLabel: 'Block {{name}}',
+    unblock: 'Unblock',
+    unblockLabel: 'Unblock {{name}}',
+    blockedBadge: 'Blocked',
+    confirm: {
+      title: 'Block {{name}}?',
+      body: 'You will not see their chat messages. They are not told, and you can unblock them at any time.',
+      inCall: 'You will still see and hear them in this call; only their chat is hidden.',
+      yes: 'Block',
+      no: 'Cancel',
+    },
+    notices: {
+      blocked: '{{name}} is blocked.',
+      unblocked: '{{name}} is unblocked.',
+    },
   },
   notFound: {
     title: 'Page not found',

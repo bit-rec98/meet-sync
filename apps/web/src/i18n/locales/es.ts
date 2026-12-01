@@ -16,6 +16,7 @@ export const es: Translations = {
   nav: {
     logout: 'Cerrar sesión',
     signedInAs: 'Sesión iniciada como {{name}}',
+    blocked: 'Personas bloqueadas',
   },
   fields: {
     email: 'Correo electrónico',
@@ -255,6 +256,29 @@ export const es: Translations = {
     emailLabel: 'Correo de un usuario registrado',
     submit: 'Invitar',
     submitting: 'Invitando…',
+  },
+  blocks: {
+    title: 'Personas bloqueadas',
+    intro:
+      'No ves los mensajes de chat de las personas que bloqueaste. No se les avisa que las bloqueaste, y puedes desbloquearlas cuando quieras.',
+    none: 'No bloqueaste a nadie.',
+    blockedOn: 'Bloqueada el {{date}}',
+    block: 'Bloquear',
+    blockLabel: 'Bloquear a {{name}}',
+    unblock: 'Desbloquear',
+    unblockLabel: 'Desbloquear a {{name}}',
+    blockedBadge: 'Bloqueada',
+    confirm: {
+      title: '¿Bloquear a {{name}}?',
+      body: 'No verás sus mensajes de chat. No se le avisa, y puedes desbloquearla cuando quieras.',
+      inCall: 'En esta llamada la seguirás viendo y oyendo; solo se oculta su chat.',
+      yes: 'Bloquear',
+      no: 'Cancelar',
+    },
+    notices: {
+      blocked: 'Bloqueaste a {{name}}.',
+      unblocked: 'Desbloqueaste a {{name}}.',
+    },
   },
   notFound: {
     title: 'Página no encontrada',

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Outlet } from 'react-router';
+import { Link, Outlet } from 'react-router';
 import { useAuth } from '../auth/useAuth';
 import { Brand } from './Brand';
 import { Button } from './Button';
@@ -26,6 +26,9 @@ export function Layout() {
               <span className="hidden text-sm text-ink-muted sm:inline">
                 {t('nav.signedInAs', { name: user.displayName })}
               </span>
+              <Link to="/blocked" className="text-sm font-medium text-link underline">
+                {t('nav.blocked')}
+              </Link>
               <Button variant="secondary" onClick={() => void logout()}>
                 {t('nav.logout')}
               </Button>

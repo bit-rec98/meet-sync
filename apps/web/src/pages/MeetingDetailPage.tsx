@@ -7,6 +7,8 @@ import { ButtonLink } from '../components/ButtonLink';
 import { ConfirmPanel } from '../components/ConfirmPanel';
 import { usePageTitle } from '../components/usePageTitle';
 import { useAuth } from '../auth/useAuth';
+import { BlockToggle } from '../blocks/BlockToggle';
+import { useBlocks } from '../blocks/useBlocks';
 import type { ErrorTextKey } from '../forms/failure';
 import { InviteesSection } from '../meetings/InviteesSection';
 import { describeActionFailure, describeLoadFailure } from '../meetings/meetingErrors';
@@ -32,6 +34,18 @@ export function MeetingDetailPage() {
   const navigate = useNavigate();
   const flash = useFlashNotice();
   const { state, reload } = useResource(`meeting:${id}`, () => api.get(id));
+  const blocks = useBlocks();
+
+  /** The Block button for someone other than the user. */
+  const blockControl = (person: { id: string; displayName: string }) =>
+    person.id === user?.id || blocks.state.status !== 'success' ? null : (
+      <BlockToggle
+        name={person.displayName}
+        blocked={blocks.blockedIds.has(person.id)}
+        onBlock={() => blocks.block(person.id)}
+        onUnblock={() => blocks.unblock(person.id)}
+      />
+    );
 
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [confirmPending, setConfirmPending] = useState(false);
@@ -157,7 +171,10 @@ export function MeetingDetailPage() {
         </div>
         <div>
           <dt className="text-sm text-ink-muted">{t('meeting.host')}</dt>
-          <dd className="font-medium">{meeting.host.displayName}</dd>
+          <dd className="flex flex-wrap items-start justify-between gap-2">
+            <span className="font-medium">{meeting.host.displayName}</span>
+            {blockControl(meeting.host)}
+          </dd>
         </div>
         {meeting.description ? (
           <div className="sm:col-span-2">
@@ -228,6 +245,7 @@ export function MeetingDetailPage() {
           reload();
         }}
         onActionFailed={setActionError}
+        renderPersonControl={blockControl}
       />
     </article>
   );

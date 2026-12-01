@@ -146,6 +146,10 @@ export function createCallSession({
   let disposed = false;
   let nextRoomEventId = 1;
   let nextChatId = 1;
+  /** Every chat message of the call, including hidden ones; `state.chat` shows the visible ones. */
+  let allChat: ChatEntry[] = [];
+  /** Peers you blocked, remembered after they leave so their earlier messages stay hidden. */
+  const blockedPeers = new Set<string>();
   const ownChatRate = createChatRate(now);
 
   function update(patch: Partial<CallState>): void {
@@ -162,6 +166,7 @@ export function createCallSession({
       videoEnabled: entry.info.videoEnabled,
       stream: entry.stream,
       connection: entry.connection,
+      blockedByYou: blockedPeers.has(entry.info.id),
     }));
     update({ peers: views });
   }
@@ -188,6 +193,8 @@ export function createCallSession({
     if (state.phase === 'ended') return;
     releaseResources();
     // The chat ends with the call: nothing is kept (ADR-008).
+    allChat = [];
+    blockedPeers.clear();
     update({ phase: 'ended', endReason: reason, peers: [], localStream: null, chat: [] });
   }
 
@@ -201,23 +208,44 @@ export function createCallSession({
       localStream: null,
       chat: [],
     });
+    allChat = [];
+    blockedPeers.clear();
   }
 
   // --- Chat (end-to-end over data channels; the server never sees it) --------------------------
 
+  function visibleChat(): ChatEntry[] {
+    return allChat.filter((entry) => entry.peerId === null || !blockedPeers.has(entry.peerId));
+  }
+
   function appendChat(entry: Omit<ChatEntry, 'id' | 'at'>): void {
     const added: ChatEntry = { ...entry, id: nextChatId++, at: new Date(now()) };
-    update({ chat: [...state.chat, added].slice(-MAX_CHAT_ENTRIES) });
+    allChat = [...allChat, added].slice(-MAX_CHAT_ENTRIES);
+    update({ chat: visibleChat() });
+  }
+
+  function setBlockedState(peerId: string, blocked: boolean): void {
+    if (blocked) blockedPeers.add(peerId);
+    else blockedPeers.delete(peerId);
+    publishPeers();
+    update({ chat: visibleChat() });
   }
 
   /** A receiver protects itself: anything malformed, too large or too fast is dropped unseen. */
   function receiveChat(entry: PeerEntry, data: unknown): void {
     if (state.phase !== 'in-call' || peers.get(entry.info.id) !== entry) return;
+    if (blockedPeers.has(entry.info.id)) return; // blocked: dropped unseen
     if (!entry.chatRate.take()) return;
     const message = parseChatMessage(data);
     if (!message) return;
     // The sender is whoever owns this connection; a message cannot claim to be from someone else.
-    appendChat({ author: entry.info.displayName, self: false, text: message.text, missedBy: [] });
+    appendChat({
+      peerId: entry.info.id,
+      author: entry.info.displayName,
+      self: false,
+      text: message.text,
+      missedBy: [],
+    });
   }
 
   function sendChat(text: string): ChatSendResult {
@@ -239,7 +267,7 @@ export function createCallSession({
       }
       if (!delivered) missedBy.push(entry.info.displayName);
     }
-    appendChat({ author: '', self: true, text: normalized, missedBy });
+    appendChat({ peerId: null, author: '', self: true, text: normalized, missedBy });
     return 'sent';
   }
 
@@ -316,6 +344,7 @@ export function createCallSession({
       id: CHAT_CHANNEL_ID,
       ordered: true,
     });
+    if (info.blockedByYou) blockedPeers.add(info.id);
     const entry: PeerEntry = {
       info: { ...info },
       pc,
@@ -400,6 +429,9 @@ export function createCallSession({
         if (entry) announce('left', entry.info.displayName);
         return;
       }
+      case 'peer-block-state':
+        setBlockedState(message.peerId, message.blockedByYou);
+        return;
       case 'peer-media-state': {
         const entry = peers.get(message.peerId);
         if (!entry) return;
@@ -544,6 +576,11 @@ export function createCallSession({
     },
 
     sendChat,
+
+    setBlock(peerId, blocked) {
+      if (state.phase !== 'in-call' || !peers.has(peerId)) return;
+      channel?.send({ type: 'set-block', peerId, blocked });
+    },
 
     leave() {
       if (state.phase !== 'in-call') return;

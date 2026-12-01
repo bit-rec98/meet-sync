@@ -3,7 +3,7 @@ import { ApiError } from './errors';
 const API_BASE = '/api/v1';
 const REFRESH_LOCK_NAME = 'meetsync-session-refresh';
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type RequestOptions = {
   body?: unknown;

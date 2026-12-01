@@ -3,6 +3,7 @@ import {
   CHAT_CHANNEL_LABEL,
   CHAT_MAX_LENGTH,
   CHAT_RATE,
+  type Peer,
 } from '@meet-sync/signaling-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { PEER_A, PEER_B, PEER_C, SELF, createFakeEnvironment, peer } from '../test/callFakes';
@@ -12,7 +13,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const chat = (text: string) => JSON.stringify({ type: 'chat', text });
 
 /** A session already in a call with `others`, every chat channel open, and a controllable clock. */
-async function inCall(others = [peer(PEER_A, 'Ana'), peer(PEER_B, 'Ben')]) {
+async function inCall(others: Peer[] = [peer(PEER_A, 'Ana'), peer(PEER_B, 'Ben')]) {
   const environment = createFakeEnvironment();
   const time = { now: 1_000_000 };
   const session = createCallSession({
@@ -81,7 +82,15 @@ describe('sending', () => {
     expect(connectionTo(0).chat.sent).toEqual([chat('hello all')]);
     expect(connectionTo(1).chat.sent).toEqual([chat('hello all')]);
     expect(session.getState().chat).toEqual([
-      { id: 1, author: '', self: true, text: 'hello all', at: new Date(1_000_000), missedBy: [] },
+      {
+        id: 1,
+        peerId: null,
+        author: '',
+        self: true,
+        text: 'hello all',
+        at: new Date(1_000_000),
+        missedBy: [],
+      },
     ]);
   });
 
@@ -139,6 +148,7 @@ describe('receiving', () => {
     expect(session.getState().chat).toEqual([
       {
         id: 1,
+        peerId: PEER_B,
         author: 'Ben',
         self: false,
         text: 'hello from Ben',
@@ -218,5 +228,60 @@ describe('memory', () => {
     connectionTo(0).chat.receive(chat('hello'));
     session.leave();
     expect(session.getState().chat).toEqual([]);
+  });
+});
+
+describe('blocking in the call', () => {
+  it('hides the chat of a peer the server says you blocked, including what came before', async () => {
+    const { environment, session, connectionTo } = await inCall();
+    connectionTo(1).chat.receive(chat('before the block'));
+    connectionTo(0).chat.receive(chat('from Ana'));
+    environment.channel.emit({ type: 'peer-block-state', peerId: PEER_B, blockedByYou: true });
+
+    expect(session.getState().chat.map((entry) => entry.text)).toEqual(['from Ana']);
+    expect(session.getState().peers.find((peer) => peer.id === PEER_B)?.blockedByYou).toBe(true);
+    connectionTo(1).chat.receive(chat('after the block'));
+    expect(session.getState().chat.map((entry) => entry.text)).toEqual(['from Ana']);
+  });
+
+  it('shows the earlier messages again after unblocking, but not what arrived while blocked', async () => {
+    const { environment, session, connectionTo } = await inCall();
+    connectionTo(1).chat.receive(chat('before'));
+    environment.channel.emit({ type: 'peer-block-state', peerId: PEER_B, blockedByYou: true });
+    connectionTo(1).chat.receive(chat('while blocked'));
+    environment.channel.emit({ type: 'peer-block-state', peerId: PEER_B, blockedByYou: false });
+    connectionTo(1).chat.receive(chat('after'));
+    expect(session.getState().chat.map((entry) => entry.text)).toEqual(['before', 'after']);
+  });
+
+  it('takes the block from the participant list when joining', async () => {
+    const { session, connectionTo } = await inCall([
+      peer(PEER_A, 'Ana'),
+      { ...peer(PEER_B, 'Ben'), blockedByYou: true },
+    ]);
+    expect(session.getState().peers.map((p) => p.blockedByYou)).toEqual([false, true]);
+    connectionTo(1).chat.receive(chat('hidden'));
+    expect(session.getState().chat).toEqual([]);
+  });
+
+  it('keeps a blocked person’s messages hidden after they leave', async () => {
+    const { environment, session, connectionTo } = await inCall();
+    connectionTo(1).chat.receive(chat('hidden'));
+    environment.channel.emit({ type: 'peer-block-state', peerId: PEER_B, blockedByYou: true });
+    environment.channel.emit({ type: 'peer-left', peerId: PEER_B });
+    connectionTo(0).chat.receive(chat('visible'));
+    expect(session.getState().chat.map((entry) => entry.text)).toEqual(['visible']);
+  });
+
+  it('asks the server to block a peer of the room, and nothing else', async () => {
+    const { environment, session } = await inCall();
+    session.setBlock(PEER_B, true);
+    session.setBlock(PEER_C, true); // not in the room
+    expect(environment.channel.sentOfType('set-block')).toEqual([
+      { type: 'set-block', peerId: PEER_B, blocked: true },
+    ]);
+    session.leave();
+    session.setBlock(PEER_A, true);
+    expect(environment.channel.sentOfType('set-block')).toHaveLength(1);
   });
 });

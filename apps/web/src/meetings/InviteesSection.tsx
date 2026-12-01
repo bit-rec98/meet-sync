@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Invitee, Meeting } from '../api/meetingsApi';
 import { Alert } from '../components/Alert';
@@ -18,6 +18,8 @@ type InviteesSectionProps = {
   onInvited: (invitee: Invitee) => void;
   onRemoved: (invitee: Invitee) => void;
   onActionFailed: (message: ErrorTextKey) => void;
+  /** Extra control for a person (the Block button); null for none. */
+  renderPersonControl?: (invitee: Invitee) => ReactNode;
 };
 
 export function InviteesSection({
@@ -26,6 +28,7 @@ export function InviteesSection({
   onInvited,
   onRemoved,
   onActionFailed,
+  renderPersonControl,
 }: InviteesSectionProps) {
   const { t } = useTranslation();
   const api = useMeetingsApi();
@@ -69,23 +72,29 @@ export function InviteesSection({
       ) : (
         <ul className="mt-3 divide-y divide-edge rounded-xl border border-edge bg-surface/90">
           {meeting.invitees.map((invitee) => (
-            <li key={invitee.id} className="flex items-center justify-between gap-3 px-4 py-3">
+            <li
+              key={invitee.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+            >
               <span>
                 <span className="block font-medium">{invitee.displayName}</span>
                 {invitee.email ? (
                   <span className="block text-sm text-ink-muted">{invitee.email}</span>
                 ) : null}
               </span>
-              {isHost ? (
-                <Button
-                  variant="secondary"
-                  pending={removingId === invitee.id}
-                  aria-label={t('invitees.removeLabel', { name: invitee.displayName })}
-                  onClick={() => void remove(invitee)}
-                >
-                  {t('invitees.remove')}
-                </Button>
-              ) : null}
+              <span className="flex flex-wrap items-start gap-2">
+                {renderPersonControl?.(invitee)}
+                {isHost ? (
+                  <Button
+                    variant="secondary"
+                    pending={removingId === invitee.id}
+                    aria-label={t('invitees.removeLabel', { name: invitee.displayName })}
+                    onClick={() => void remove(invitee)}
+                  >
+                    {t('invitees.remove')}
+                  </Button>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>

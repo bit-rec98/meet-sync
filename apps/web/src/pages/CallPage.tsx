@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/useAuth';
+import { BlockToggle } from '../blocks/BlockToggle';
 import { CallControls } from '../calls/CallControls';
 import { ChatPanel } from '../calls/ChatPanel';
 import type { EndReason } from '../calls/types';
@@ -149,6 +150,17 @@ function CallRoom({ meeting }: { meeting: Meeting }) {
               showVideo={peer.videoEnabled && peer.stream !== null}
               microphoneEnabled={peer.audioEnabled}
               connection={peer.connection}
+              blocked={peer.blockedByYou}
+              control={
+                <BlockToggle
+                  inCall
+                  showBadge={false}
+                  name={peer.displayName}
+                  blocked={peer.blockedByYou}
+                  onBlock={() => call.setBlock(peer.id, true)}
+                  onUnblock={() => call.setBlock(peer.id, false)}
+                />
+              }
             />
           ))}
         </ul>

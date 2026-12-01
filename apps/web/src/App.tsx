@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router';
 import { RedirectIfAuthenticated, RequireAuth } from './auth/RouteGuards';
 import { Layout } from './components/Layout';
+import { BlockedPage } from './pages/BlockedPage';
 import { CallPage } from './pages/CallPage';
 import { EditMeetingPage } from './pages/EditMeetingPage';
 import { LoginPage } from './pages/LoginPage';
@@ -25,6 +26,7 @@ export function App() {
           <Route path="/meetings/:id" element={<MeetingDetailPage />} />
           <Route path="/meetings/:id/edit" element={<EditMeetingPage />} />
           <Route path="/meetings/:id/call" element={<CallPage />} />
+          <Route path="/blocked" element={<BlockedPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

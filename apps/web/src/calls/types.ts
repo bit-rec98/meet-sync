@@ -106,11 +106,15 @@ export type PeerView = {
   /** The stream received from this peer; null until the first track arrives. */
   stream: StreamLike | null;
   connection: PeerConnectionStatus;
+  /** You blocked this person: their chat is hidden from you (they are not told). */
+  blockedByYou: boolean;
 };
 
 /** One chat message, as shown. Kept only in memory, and only while the call lasts. */
 export type ChatEntry = {
   id: number;
+  /** The connection it came from; null for your own messages. */
+  peerId: string | null;
   /** Display name of the sender, as the server supplied it for that connection. */
   author: string;
   self: boolean;
@@ -157,6 +161,8 @@ export type CallSession = {
   toggleCamera(): void;
   /** Sends a chat message to everyone else in the call, end-to-end. */
   sendChat(text: string): ChatSendResult;
+  /** Blocks or unblocks the person behind a peer; the server confirms with the new state. */
+  setBlock(peerId: string, blocked: boolean): void;
   /** The user ends the call. */
   leave(): void;
   /** The screen went away: ends everything quietly. Safe to call more than once. */
