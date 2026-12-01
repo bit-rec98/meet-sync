@@ -28,6 +28,7 @@ tags:
   - name: Authentication
   - name: Meetings
   - name: Calls
+  - name: Blocks
 paths:
   /health:
     get:
@@ -455,6 +456,71 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /blocks:
+    get:
+      tags: [Blocks]
+      summary: The people the caller blocked
+      description: |
+        Newest first. Only the caller's own blocks: nobody can find out who blocked them (ADR-008).
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The caller's blocks.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockList'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+  /blocks/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Blocks]
+      summary: Block a person
+      description: |
+        Allowed for anyone the caller shares a meeting with, in any state, as host or invitee. Blocking hides
+        that person's chat from the caller in calls; the person is never told. Repeating a block keeps its
+        original date. An unknown user, someone the caller shares no meeting with, and the caller themselves
+        all get the same `404`, so this cannot reveal whether an account exists. Limited to 60 block and
+        unblock requests per hour per user.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The person is blocked.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    delete:
+      tags: [Blocks]
+      summary: Unblock a person
+      description: Always allowed, also when there is no block or no shared meeting any more.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The person is not blocked.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /ws-tickets:
     post:
       tags: [Calls]
@@ -698,6 +764,24 @@ components:
               code: rate_limited
               message: Too many requests. Try again later.
   schemas:
+    BlockList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, displayName, blockedAt]
+            properties:
+              id:
+                type: string
+                format: uuid
+              displayName:
+                type: string
+              blockedAt:
+                type: string
+                format: date-time
     User:
       type: object
       required: [id, email, displayName]

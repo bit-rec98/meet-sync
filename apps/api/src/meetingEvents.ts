@@ -1,13 +1,16 @@
 /**
- * Things that happen to meetings through the REST API that the live connections must hear about:
- * a cancelled meeting ends its call, and a person who is removed (or leaves) is disconnected.
+ * Things that happen through the REST API (or a service) that the live connections must hear about:
+ * a cancelled meeting ends its call, a person who is removed (or leaves) is disconnected, and a
+ * block changes what the blocker's call screen hides.
  * This small hub keeps the REST routes and the signaling server independent of each other.
  */
 export type MeetingEvents = {
   onMeetingCancelled(listener: (meetingId: string) => void): void;
   onInviteeRemoved(listener: (meetingId: string, userId: string) => void): void;
+  onBlockChanged(listener: (blockerId: string, blockedId: string, blocked: boolean) => void): void;
   meetingCancelled(meetingId: string): void;
   inviteeRemoved(meetingId: string, userId: string): void;
+  blockChanged(blockerId: string, blockedId: string, blocked: boolean): void;
 };
 
 /**
@@ -19,6 +22,7 @@ export function createMeetingEvents(
 ): MeetingEvents {
   const cancelled: ((meetingId: string) => void)[] = [];
   const removed: ((meetingId: string, userId: string) => void)[] = [];
+  const blockChanges: ((blockerId: string, blockedId: string, blocked: boolean) => void)[] = [];
 
   function run(listeners: readonly (() => void)[]): void {
     for (const listener of listeners) {
@@ -33,8 +37,11 @@ export function createMeetingEvents(
   return {
     onMeetingCancelled: (listener) => void cancelled.push(listener),
     onInviteeRemoved: (listener) => void removed.push(listener),
+    onBlockChanged: (listener) => void blockChanges.push(listener),
     meetingCancelled: (meetingId) => run(cancelled.map((listener) => () => listener(meetingId))),
     inviteeRemoved: (meetingId, userId) =>
       run(removed.map((listener) => () => listener(meetingId, userId))),
+    blockChanged: (blockerId, blockedId, blocked) =>
+      run(blockChanges.map((listener) => () => listener(blockerId, blockedId, blocked))),
   };
 }

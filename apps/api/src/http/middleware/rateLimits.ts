@@ -10,6 +10,8 @@ export type RateLimitSettings = {
   loginPerEmail: RateLimitRule;
   refresh: RateLimitRule;
   invite: RateLimitRule;
+  /** Blocking and unblocking people. */
+  block: RateLimitRule;
   /** Tickets for opening a call connection, and the ICE server list. */
   signaling: RateLimitRule;
 };
@@ -26,6 +28,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   loginPerEmail: { windowMs: 15 * MINUTE_MS, limit: 5 },
   refresh: { windowMs: 15 * MINUTE_MS, limit: 30 },
   invite: { windowMs: 60 * MINUTE_MS, limit: 30 },
+  block: { windowMs: 60 * MINUTE_MS, limit: 60 },
   signaling: { windowMs: MINUTE_MS, limit: 30 },
 };
 
@@ -35,6 +38,7 @@ export type RateLimiters = {
   loginPerEmail: RequestHandler;
   refresh: RequestHandler;
   invite: RequestHandler;
+  block: RequestHandler;
   signaling: RequestHandler;
 };
 
@@ -97,6 +101,7 @@ export function createRateLimiters(settings: RateLimitSettings): RateLimiters {
     }),
     refresh: limiter(settings.refresh, { keyGenerator: clientKey }),
     invite: limiter(settings.invite, { keyGenerator: userOrClientKey }),
+    block: limiter(settings.block, { keyGenerator: userOrClientKey }),
     signaling: limiter(settings.signaling, { keyGenerator: userOrClientKey }),
   };
 }

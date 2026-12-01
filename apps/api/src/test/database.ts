@@ -12,7 +12,13 @@ export function createTestPool(): Pool {
 }
 
 /** Child tables first, so foreign keys are respected. The runtime account cannot TRUNCATE. */
-const TABLES_IN_DELETE_ORDER = ['meeting_invitees', 'meetings', 'refresh_tokens', 'users'];
+const TABLES_IN_DELETE_ORDER = [
+  'user_blocks',
+  'meeting_invitees',
+  'meetings',
+  'refresh_tokens',
+  'users',
+];
 
 export async function clearAllTables(pool: Pool): Promise<void> {
   for (const table of TABLES_IN_DELETE_ORDER) {

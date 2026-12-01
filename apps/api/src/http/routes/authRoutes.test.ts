@@ -396,6 +396,7 @@ describe('rate limiting', () => {
     loginPerEmail: lenient,
     refresh: lenient,
     invite: lenient,
+    block: lenient,
     signaling: lenient,
     ...overrides,
   });

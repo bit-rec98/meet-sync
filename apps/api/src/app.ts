@@ -10,10 +10,12 @@ import {
   type RateLimitSettings,
 } from './http/middleware/rateLimits.js';
 import { createAuthRouter } from './http/routes/authRoutes.js';
+import { createBlockRouter } from './http/routes/blockRoutes.js';
 import { createMeetingRouter } from './http/routes/meetingRoutes.js';
 import { createSignalingRouter } from './http/routes/signalingRoutes.js';
 import { createMeetingEvents, type MeetingEvents } from './meetingEvents.js';
 import { createAuthService, type AuthService } from './services/authService.js';
+import { createBlockService, type BlockService } from './services/blockService.js';
 import { createMeetingService, type MeetingService } from './services/meetingService.js';
 import { createAccessTokenService } from './services/tokens.js';
 import { createTicketStore, type TicketStore } from './signaling/tickets.js';
@@ -26,6 +28,7 @@ import { createTicketStore, type TicketStore } from './signaling/tickets.js';
 export type AppServices = {
   auth: AuthService;
   meetings: MeetingService;
+  blocks: BlockService;
   tickets: TicketStore;
   events: MeetingEvents;
 };
@@ -44,6 +47,12 @@ export function createServices({
   now = () => new Date(),
   log = consoleLogger,
 }: ServiceDependencies): AppServices {
+  const events = createMeetingEvents((error) => {
+    log({
+      event: 'meeting_event_error',
+      errorName: error instanceof Error ? error.name : 'unknown',
+    });
+  });
   return {
     auth: createAuthService({
       pool,
@@ -51,13 +60,9 @@ export function createServices({
       now,
     }),
     meetings: createMeetingService({ pool, now }),
+    blocks: createBlockService({ pool, now, events }),
     tickets: createTicketStore({ now }),
-    events: createMeetingEvents((error) => {
-      log({
-        event: 'meeting_event_error',
-        errorName: error instanceof Error ? error.name : 'unknown',
-      });
-    }),
+    events,
   };
 }
 
@@ -75,7 +80,7 @@ export function createApp({
   rateLimits = DEFAULT_RATE_LIMITS,
   services = createServices({ pool, config, now, log }),
 }: AppDependencies): Express {
-  const { auth, meetings, tickets, events } = services;
+  const { auth, meetings, blocks, tickets, events } = services;
   const limiters = createRateLimiters(rateLimits);
 
   const app = express();
@@ -101,6 +106,7 @@ export function createApp({
     }),
   );
   app.use('/api/v1/meetings', createMeetingRouter({ auth, meetings, limiters, events }));
+  app.use('/api/v1/blocks', createBlockRouter({ auth, blocks, limiters }));
   app.use(
     '/api/v1',
     createSignalingRouter({ auth, meetings, tickets, config: config.signaling, limiters, now }),
