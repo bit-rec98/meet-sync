@@ -130,6 +130,29 @@ describe('client messages', () => {
   });
 });
 
+describe('set-block', () => {
+  it('names a peer of the room and whether to block', () => {
+    for (const message of [
+      { type: 'set-block', peerId: PEER, blocked: true },
+      { type: 'set-block', peerId: PEER, blocked: false },
+    ]) {
+      expect(parseClientMessage(text(message)), text(message)).toEqual(message);
+    }
+  });
+
+  it('accepts no user id, no other target, and nothing that is not a boolean', () => {
+    for (const message of [
+      { type: 'set-block', peerId: PEER },
+      { type: 'set-block', peerId: 'not-a-uuid', blocked: true },
+      { type: 'set-block', peerId: PEER, blocked: 'yes' },
+      { type: 'set-block', peerId: PEER, blocked: true, userId: OTHER },
+      { type: 'set-block', userId: OTHER, blocked: true },
+    ]) {
+      expect(parseClientMessage(text(message)), text(message)).toBeNull();
+    }
+  });
+});
+
 describe('server messages', () => {
   const peer = {
     id: PEER,
@@ -152,6 +175,10 @@ describe('server messages', () => {
       { type: 'bye', reason: 'replaced' },
       { type: 'error', code: 'room_full' },
       { type: 'error', code: 'server_error' },
+      { type: 'peer-joined', peer: { ...peer, blockedByYou: true } },
+      { type: 'joined', selfId: OTHER, peers: [{ ...peer, blockedByYou: true }] },
+      { type: 'peer-block-state', peerId: PEER, blockedByYou: true },
+      { type: 'peer-block-state', peerId: PEER, blockedByYou: false },
     ];
     for (const message of valid) {
       expect(parseServerMessage(text(message)), text(message)).toEqual(message);
@@ -165,6 +192,11 @@ describe('server messages', () => {
       { type: 'bye', reason: 'because' },
       { type: 'error', code: 'something_else' },
       { type: 'offer', sdp: 'v=0' },
+      // "not blocked" is never spelled out, and a user id never travels with a peer
+      { type: 'peer-joined', peer: { ...peer, blockedByYou: false } },
+      { type: 'peer-joined', peer: { ...peer, userId: OTHER } },
+      { type: 'peer-block-state', peerId: PEER },
+      { type: 'peer-block-state', peerId: 'nope', blockedByYou: true },
     ]) {
       expect(parseServerMessage(text(message)), text(message)).toBeNull();
     }

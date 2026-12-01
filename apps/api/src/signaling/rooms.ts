@@ -17,6 +17,11 @@ export type JoinRequest = {
   connection: PeerConnection;
   /** Close code used for an older connection of the same user that this one replaces. */
   replacedCloseCode: number;
+  /**
+   * Whether `viewer` has blocked `other` (both user ids), for the people in the room and the one
+   * joining. Each person's copy of a peer then says `blockedByYou` only if they blocked them.
+   */
+  blocked?: (viewer: string, other: string) => boolean;
 };
 
 export type JoinResult =
@@ -80,7 +85,11 @@ export function createRoomRegistry() {
       const room = rooms.get(request.meetingId) ?? new Map<string, RoomPeer>();
       if (room.size >= request.capacity) return { status: 'room_full' };
 
-      const peers = [...room.values()].map((peer) => ({ ...peer.info }));
+      const blocked = request.blocked ?? (() => false);
+      const asSeenBy = (viewer: string, peer: RoomPeer): Peer =>
+        blocked(viewer, peer.userId) ? { ...peer.info, blockedByYou: true } : { ...peer.info };
+
+      const peers = [...room.values()].map((peer) => asSeenBy(request.userId, peer));
       const info: Peer = {
         id: randomUUID(),
         displayName: request.displayName,
@@ -88,11 +97,17 @@ export function createRoomRegistry() {
         audioEnabled: true,
         videoEnabled: request.media === 'video',
       };
-      room.set(info.id, { info, userId: request.userId, connection: request.connection });
+      const joining: RoomPeer = { info, userId: request.userId, connection: request.connection };
+      room.set(info.id, joining);
       rooms.set(request.meetingId, room);
       meetingOfPeer.set(info.id, request.meetingId);
 
-      broadcast(request.meetingId, { type: 'peer-joined', peer: { ...info } }, info.id);
+      // Each member gets their own view of the newcomer (blocked or not, for them).
+      for (const [peerId, member] of room) {
+        if (peerId !== info.id) {
+          member.connection.send({ type: 'peer-joined', peer: asSeenBy(member.userId, joining) });
+        }
+      }
       return { status: 'joined', peerId: info.id, peers };
     },
 
@@ -161,6 +176,34 @@ export function createRoomRegistry() {
 
     closeAll(reason: ByeReason, closeCode: number): void {
       for (const meetingId of [...rooms.keys()]) this.closeMeeting(meetingId, reason, closeCode);
+    },
+
+    /** The user ids of the people in a meeting's room. */
+    usersInRoom: (meetingId: string): string[] =>
+      [...(rooms.get(meetingId)?.values() ?? [])].map((peer) => peer.userId),
+
+    /**
+     * The user behind `targetPeerId`, only if it is in the same room as `fromPeerId` and is not the
+     * asker. This is the only way signaling turns a peer into a user, and it never leaves the server.
+     */
+    userOfPeer(fromPeerId: string, targetPeerId: string): string | null {
+      const meetingId = meetingOfPeer.get(fromPeerId);
+      if (meetingId === undefined || targetPeerId === fromPeerId) return null;
+      return rooms.get(meetingId)?.get(targetPeerId)?.userId ?? null;
+    },
+
+    /** Tells the blocker's own connections, in every room shared with the other person. */
+    blockChanged(blockerId: string, blockedId: string, blockedByYou: boolean): void {
+      for (const room of rooms.values()) {
+        const blockedPeers = [...room].filter(([, peer]) => peer.userId === blockedId);
+        if (blockedPeers.length === 0) continue;
+        for (const [, peer] of room) {
+          if (peer.userId !== blockerId) continue;
+          for (const [peerId] of blockedPeers) {
+            peer.connection.send({ type: 'peer-block-state', peerId, blockedByYou });
+          }
+        }
+      }
     },
 
     peerCount: (meetingId: string): number => rooms.get(meetingId)?.size ?? 0,

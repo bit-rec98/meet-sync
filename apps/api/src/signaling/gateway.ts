@@ -44,6 +44,13 @@ export type SignalingDependencies = {
    * scheduled, inside the join window). Throws a DomainError when not. Returns the call type.
    */
   authorizeJoin: (userId: string, meetingId: string) => Promise<{ callType: 'audio' | 'video' }>;
+  /** Blocks between users (ADR-008): read when someone joins, and changed from a call screen. */
+  blocks: {
+    relationAmong(userIds: readonly string[]): Promise<(viewer: string, other: string) => boolean>;
+    /** Both return whether anything changed; a change is announced through `events`. */
+    block(blockerId: string, targetId: string): Promise<boolean>;
+    unblock(blockerId: string, targetId: string): Promise<boolean>;
+  };
   events: MeetingEvents;
   /** Origins allowed to open a connection from a browser. */
   webOrigins: readonly string[];
@@ -100,7 +107,7 @@ function rawToText(data: RawData): string {
  * and never reads media or interprets session descriptions.
  */
 export function createSignaling(dependencies: SignalingDependencies): Signaling {
-  const { httpServer, tickets, authorizeJoin, events, webOrigins, maxParticipants, log } =
+  const { httpServer, tickets, authorizeJoin, blocks, events, webOrigins, maxParticipants, log } =
     dependencies;
   const options: SignalingOptions = { ...DEFAULT_OPTIONS, ...dependencies.options };
 
@@ -212,6 +219,13 @@ export function createSignaling(dependencies: SignalingDependencies): Signaling 
         if (state.closed) return;
         if (meeting.callType === 'audio' && media === 'video') return fail('invalid_media');
 
+        // Who in the room blocked whom, so each person's view of the others can say so.
+        const blocked = await blocks.relationAmong([
+          ticket.userId,
+          ...registry.usersInRoom(ticket.meetingId),
+        ]);
+        if (state.closed) return;
+
         const result = registry.join({
           meetingId: ticket.meetingId,
           userId: ticket.userId,
@@ -220,6 +234,7 @@ export function createSignaling(dependencies: SignalingDependencies): Signaling 
           capacity: maxParticipants[meeting.callType],
           connection: peerConnection,
           replacedCloseCode: CLOSE_CODES.replaced,
+          blocked,
         });
         if (result.status === 'room_full') return fail('room_full', CLOSE_CODES.roomFull);
 
@@ -253,6 +268,30 @@ export function createSignaling(dependencies: SignalingDependencies): Signaling 
         case 'media-state':
           registry.setMediaState(peerId, message.audioEnabled, message.videoEnabled);
           return;
+        case 'set-block': {
+          const target = registry.userOfPeer(peerId, message.peerId);
+          if (target === null) return fail('unknown_peer');
+          let changed: boolean;
+          try {
+            changed = message.blocked
+              ? await blocks.block(ticket.userId, target)
+              : await blocks.unblock(ticket.userId, target);
+          } catch (error) {
+            // The person stopped sharing a meeting in the meantime (removed or left).
+            if (error instanceof DomainError) return fail('unknown_peer');
+            throw error;
+          }
+          // A change reaches every connection of the user through the events below. When nothing
+          // changed (blocking someone already blocked), this connection still gets its answer.
+          if (!changed) {
+            sendMessage(ws, {
+              type: 'peer-block-state',
+              peerId: message.peerId,
+              blockedByYou: message.blocked,
+            });
+          }
+          return;
+        }
         case 'offer':
         case 'answer': {
           const { type, sdp } = message;
@@ -324,6 +363,10 @@ export function createSignaling(dependencies: SignalingDependencies): Signaling 
     }
   }, options.heartbeatIntervalMs);
   heartbeat.unref();
+
+  events.onBlockChanged((blockerId, blockedId, blocked) => {
+    registry.blockChanged(blockerId, blockedId, blocked);
+  });
 
   events.onMeetingCancelled((meetingId) => {
     registry.closeMeeting(meetingId, 'meeting_cancelled', CLOSE_CODES.meetingCancelled);

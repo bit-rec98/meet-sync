@@ -320,3 +320,81 @@ describe('removing people and ending meetings', () => {
     expect(registry.roomCount()).toBe(0);
   });
 });
+
+describe('blocks (ADR-008)', () => {
+  // ana blocked ben; nobody else blocked anyone.
+  const blocked = (viewer: string, other: string) => viewer === 'ana' && other === 'ben';
+
+  it('marks a peer as blocked only in the copy sent to the person who blocked them', () => {
+    const registry = createRoomRegistry();
+    const ana = join(registry, 'ana', { blocked });
+    const cleo = join(registry, 'cleo', { blocked });
+    const ben = join(registry, 'ben', { blocked });
+
+    const toAna = ana.connection.sent.filter((m) => m.type === 'peer-joined');
+    const toCleo = cleo.connection.sent.filter((m) => m.type === 'peer-joined');
+    expect(toAna.map((m) => m.type === 'peer-joined' && m.peer.blockedByYou)).toEqual([
+      undefined,
+      true,
+    ]);
+    expect(toCleo.map((m) => m.type === 'peer-joined' && m.peer.blockedByYou)).toEqual([undefined]);
+    // Ben is told nothing: neither in the list he gets nor anywhere else.
+    if (ben.result.status !== 'joined') throw new Error('not joined');
+    expect(ben.result.peers.every((peer) => peer.blockedByYou === undefined)).toBe(true);
+    expect(JSON.stringify(ben.connection.sent)).not.toContain('blocked');
+  });
+
+  it('marks people already in the room for a newcomer who blocked them', () => {
+    const registry = createRoomRegistry();
+    join(registry, 'ben', { blocked });
+    join(registry, 'cleo', { blocked });
+    const ana = join(registry, 'ana', { blocked });
+    if (ana.result.status !== 'joined') throw new Error('not joined');
+    expect(ana.result.peers.map((peer) => [peer.displayName, peer.blockedByYou])).toEqual([
+      ['Name of ben', true],
+      ['Name of cleo', undefined],
+    ]);
+  });
+
+  it('tells only the blocker’s connections when a block changes, in every shared room', () => {
+    const registry = createRoomRegistry();
+    const ana1 = join(registry, 'ana', { meetingId: 'm1' });
+    const ben1 = join(registry, 'ben', { meetingId: 'm1' });
+    const ana2 = join(registry, 'ana', { meetingId: 'm2' });
+    const ben2 = join(registry, 'ben', { meetingId: 'm2' });
+    const cleo = join(registry, 'cleo', { meetingId: 'm1' });
+    for (const c of [ana1, ben1, ana2, ben2, cleo]) c.connection.sent.length = 0;
+
+    registry.blockChanged('ana', 'ben', true);
+    expect(ana1.connection.sent).toEqual([
+      { type: 'peer-block-state', peerId: ben1.peerId, blockedByYou: true },
+    ]);
+    expect(ana2.connection.sent).toEqual([
+      { type: 'peer-block-state', peerId: ben2.peerId, blockedByYou: true },
+    ]);
+    expect(ben1.connection.sent).toEqual([]);
+    expect(ben2.connection.sent).toEqual([]);
+    expect(cleo.connection.sent).toEqual([]);
+  });
+
+  it('says nothing when the two are not in a room together', () => {
+    const registry = createRoomRegistry();
+    const ana = join(registry, 'ana', { meetingId: 'm1' });
+    join(registry, 'ben', { meetingId: 'm2' });
+    ana.connection.sent.length = 0;
+    registry.blockChanged('ana', 'ben', true);
+    expect(ana.connection.sent).toEqual([]);
+  });
+
+  it('finds the user behind a peer only inside the asker’s own room, never the asker', () => {
+    const registry = createRoomRegistry();
+    const ana = join(registry, 'ana', { meetingId: 'm1' });
+    const ben = join(registry, 'ben', { meetingId: 'm1' });
+    const cleo = join(registry, 'cleo', { meetingId: 'm2' });
+    expect(registry.userOfPeer(ana.peerId, ben.peerId)).toBe('ben');
+    expect(registry.userOfPeer(ana.peerId, cleo.peerId)).toBeNull();
+    expect(registry.userOfPeer(ana.peerId, ana.peerId)).toBeNull();
+    expect(registry.userOfPeer('not-a-peer', ben.peerId)).toBeNull();
+    expect(registry.usersInRoom('m1').sort()).toEqual(['ana', 'ben']);
+  });
+});

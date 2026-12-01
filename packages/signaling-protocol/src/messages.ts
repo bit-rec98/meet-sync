@@ -41,6 +41,11 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     audioEnabled: z.boolean(),
     videoEnabled: z.boolean(),
   }),
+  /**
+   * Block or unblock the person behind a peer of this room (ADR-008). The server finds the user, so
+   * clients never learn user ids through signaling, and answers with `peer-block-state`.
+   */
+  z.strictObject({ type: z.literal('set-block'), peerId: peerIdSchema, blocked: z.boolean() }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
@@ -52,6 +57,11 @@ export const peerSchema = z.strictObject({
   media: mediaSchema,
   audioEnabled: z.boolean(),
   videoEnabled: z.boolean(),
+  /**
+   * Present (and true) only in the copy sent to someone who has blocked this person: their chat is
+   * hidden for that viewer. Nobody is ever told that they were blocked.
+   */
+  blockedByYou: z.literal(true).optional(),
 });
 export type Peer = z.infer<typeof peerSchema>;
 
@@ -89,6 +99,12 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     peerId: peerIdSchema,
     audioEnabled: z.boolean(),
     videoEnabled: z.boolean(),
+  }),
+  /** Sent only to the blocker's own connections, when they block or unblock someone in the room. */
+  z.strictObject({
+    type: z.literal('peer-block-state'),
+    peerId: peerIdSchema,
+    blockedByYou: z.boolean(),
   }),
   z.strictObject({ type: z.literal('offer'), from: peerIdSchema, sdp: sdpSchema }),
   z.strictObject({ type: z.literal('answer'), from: peerIdSchema, sdp: sdpSchema }),

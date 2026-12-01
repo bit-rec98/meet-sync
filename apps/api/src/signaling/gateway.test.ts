@@ -620,3 +620,91 @@ describe('protecting the server', () => {
     expect(server.signaling.connectionCount()).toBe(0);
   });
 });
+
+describe('blocks in a call (ADR-008)', () => {
+  it('marks a person the joiner blocked, and only for the joiner', async () => {
+    const server = await start();
+    const meetingId = await scheduleMeeting(context, host, [ana, ben]);
+    await services.blocks.block(ana.id, ben.id);
+
+    const benIn = await enter(server, ben, meetingId);
+    const anaIn = await enter(server, ana, meetingId);
+    expect(anaIn.peers.find((peer) => peer.id === benIn.selfId)?.blockedByYou).toBe(true);
+    const anaSeenByBen = await benIn.client.next('peer-joined');
+    expect(anaSeenByBen.peer.blockedByYou).toBeUndefined();
+  });
+
+  it('marks a newcomer for the people in the room who blocked them', async () => {
+    const server = await start();
+    const meetingId = await scheduleMeeting(context, host, [ana, ben]);
+    await services.blocks.block(ana.id, ben.id);
+    const anaIn = await enter(server, ana, meetingId);
+    const hostIn = await enter(server, host, meetingId);
+    await anaIn.client.next('peer-joined'); // the host
+    await enter(server, ben, meetingId);
+    expect((await anaIn.client.next('peer-joined')).peer.blockedByYou).toBe(true);
+    expect((await hostIn.client.next('peer-joined')).peer.blockedByYou).toBeUndefined();
+  });
+
+  it('lets a participant block someone in the room, saving it, and tells only them', async () => {
+    const server = await start();
+    const meetingId = await scheduleMeeting(context, host, [ana, ben]);
+    const anaIn = await enter(server, ana, meetingId);
+    const benIn = await enter(server, ben, meetingId);
+    await anaIn.client.next('peer-joined');
+
+    anaIn.client.send({ type: 'set-block', peerId: benIn.selfId, blocked: true });
+    expect(await anaIn.client.next('peer-block-state')).toEqual({
+      type: 'peer-block-state',
+      peerId: benIn.selfId,
+      blockedByYou: true,
+    });
+    expect((await services.blocks.list(ana.id)).map((b) => b.userId)).toEqual([ben.id]);
+    expect(JSON.stringify(await benIn.client.untaken(200))).not.toContain('block');
+
+    anaIn.client.send({ type: 'set-block', peerId: benIn.selfId, blocked: false });
+    expect((await anaIn.client.next('peer-block-state')).blockedByYou).toBe(false);
+    expect(await services.blocks.list(ana.id)).toEqual([]);
+    // Exactly one answer each time, also when blocking someone already blocked.
+    anaIn.client.send({ type: 'set-block', peerId: benIn.selfId, blocked: false });
+    expect((await anaIn.client.next('peer-block-state')).blockedByYou).toBe(false);
+    expect((await anaIn.client.untaken(200)).filter((m) => m.type === 'peer-block-state')).toEqual(
+      [],
+    );
+  });
+
+  it('updates an open call when the user blocks someone from another page', async () => {
+    const server = await start();
+    const meetingId = await scheduleMeeting(context, host, [ana, ben]);
+    const anaIn = await enter(server, ana, meetingId);
+    const benIn = await enter(server, ben, meetingId);
+    await services.blocks.block(ana.id, ben.id); // as the REST API does
+    expect(await anaIn.client.next('peer-block-state')).toEqual({
+      type: 'peer-block-state',
+      peerId: benIn.selfId,
+      blockedByYou: true,
+    });
+    expect(JSON.stringify(await benIn.client.untaken(200))).not.toContain('block');
+  });
+
+  it('answers unknown_peer for anyone outside the room, or oneself, and saves nothing', async () => {
+    const server = await start();
+    const meetingId = await scheduleMeeting(context, host, [ana]);
+    const other = await scheduleMeeting(context, host, [ben]);
+    const anaIn = await enter(server, ana, meetingId);
+    const benIn = await enter(server, ben, other);
+    for (const peerId of [benIn.selfId, anaIn.selfId, UNKNOWN_PEER]) {
+      anaIn.client.send({ type: 'set-block', peerId, blocked: true });
+      expect((await anaIn.client.next('error')).code).toBe('unknown_peer');
+    }
+    expect(await services.blocks.list(ana.id)).toEqual([]);
+  });
+
+  it('is refused before joining, like any other message', async () => {
+    const server = await start();
+    const meetingId = await scheduleMeeting(context, host, [ana]);
+    const client = await open(server, ana, meetingId);
+    client.send({ type: 'set-block', peerId: UNKNOWN_PEER, blocked: true });
+    expect((await client.next('error')).code).toBe('not_joined');
+  });
+});

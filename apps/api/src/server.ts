@@ -15,6 +15,7 @@ const signaling = createSignaling({
   httpServer: server,
   tickets: services.tickets,
   authorizeJoin: (userId, meetingId) => services.meetings.assertCanJoin(userId, meetingId),
+  blocks: services.blocks,
   events: services.events,
   webOrigins: config.webOrigins,
   maxParticipants: config.signaling.maxParticipants,
