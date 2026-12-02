@@ -136,6 +136,9 @@ from `POST /api/v1/message-tickets`. It only helps two browsers connect: no mess
 - Each user has one connection: the newest replaces the older (`bye: replaced`, code 4001). Every connection ends
   after one hour (`bye: expired`, code 4006) and the client opens a new one.
 
+The messages themselves use a data channel (`DIRECT_CHANNEL_LABEL`, `DIRECT_CHANNEL_ID`): `message {id, text}`, which
+the receiver confirms with `received {id}`. `parseDirectMessage` accepts only these two.
+
 ## Using it
 
 ```ts

@@ -27,11 +27,10 @@ Firefox and Safari.
 - Call screen: join a meeting's call with camera and microphone (or microphone only), with mute and camera
   controls, and an end-to-end encrypted chat. See [The call screen](#the-call-screen).
 - Blocking people: hide someone's chat; they are never told. See [Blocking people](#blocking-people).
+- Direct messages between two people's browsers, once accepted. See [Direct messages](#direct-messages).
 
 ## Planned features
 
-- Direct messages between users who share a meeting, after the recipient accepts a request; end-to-end
-  between the two browsers, and stopped by blocking.
 - Public deployment (the web app as a static site, the API and database on free hosting), with a TURN server
   for people behind restrictive networks.
 - Ending a meeting for everyone, and reconnecting automatically after a dropped connection.
@@ -272,7 +271,7 @@ How it works, briefly:
   is built, is the WebSocket address of the API in production. Without it the address is derived from the page,
   which is what the development proxy needs. See `apps/web/.env.example`.
 - **Limits of this version:** a dropped connection ends the call and the person rejoins by hand; there is no
-  device picker or screen sharing; chat has no history, attachments or direct messages yet; the mesh is meant for the room sizes above, not for more.
+  device picker or screen sharing; chat has no history or attachments; the mesh is meant for the room sizes above, not for more.
 
 **What "end-to-end" means here.** Audio, video and chat text never pass through the server. The server does pass
 along the setup that connects two browsers, including the keys' fingerprints, and people do not check those. A
@@ -286,8 +285,8 @@ cancelled), or have a message request with, from the meeting details or from tha
 **Blocked people** page (linked in the header) lists your blocks and lets you unblock.
 
 - **What it does now:** you stop seeing the person's chat messages in calls, including their earlier messages in
-  the current call. Their audio and video are not affected. When direct messages are added, a block will also stop
-  message requests and messages in both directions.
+  the current call. Their audio and video are not affected. A block also stops message requests
+  and messages in both directions.
 - **The blocked person is never told.** Nothing about a block is sent to them, and they cannot list who blocked them.
 - **Stored:** who blocked whom, and when (`user_blocks`), deleted with either account. Nothing else.
 - **API:** `PUT /api/v1/blocks/{userId}`, `DELETE /api/v1/blocks/{userId}` and `GET /api/v1/blocks` (see
@@ -296,17 +295,22 @@ cancelled), or have a message request with, from the meeting details or from tha
 - In a call, the signaling protocol carries the block for the blocker only (`blockedByYou`, `set-block`,
   `peer-block-state`; see `packages/signaling-protocol/README.md`).
 
-## Message requests
+## Direct messages
 
-The server side of direct messages. Sending messages and the screens are not built yet.
+Write to someone outside a call, from the **Messages** page or the **Message** button on a meeting.
 
-- Someone must accept before you can message them. You can ask anyone you share a meeting with, unless it was cancelled.
-- A request has no text. It ends after 30 days, and you can have 20 that were not accepted.
-- If you are declined or blocked, it looks the same as no answer.
-- Stored: who asked whom, the answer, and the dates. No messages.
-- A WebSocket that stays open while signed in lets two accepted people connect their browsers. It carries no text
-  (see `packages/signaling-protocol/README.md`).
-- API: `/api/v1/message-requests` (see `apps/api/openapi.yaml`).
+- **Permission first:** someone must accept before you can write to them. You can ask anyone you share a meeting
+  with, unless it was cancelled. A request has no text, ends after 30 days, and you can have 20 that were not accepted.
+- **Privacy:** being declined or blocked looks the same as no answer, and messages show only "Not delivered".
+- **Sending:** text goes straight between the two browsers and does not pass through the server. Both people must be
+  online. Without a confirmation in 15 seconds a message shows "Not delivered" and can be tried again.
+- **Nothing is saved:** messages disappear when the tab is reloaded or closed. The server stores only who asked whom,
+  the answer, and the dates.
+- **One tab at a time:** the newest tab or device receives messages; "Use here" takes them back.
+- The server closes a conversation when someone blocks, and the direct connection closes after 5 quiet minutes.
+- API: `/api/v1/message-requests` and `/api/v1/message-tickets` (see `apps/api/openapi.yaml`). The WebSocket is
+  described in `packages/signaling-protocol/README.md`. In production its address is `VITE_SIGNALING_URL` plus `/messages`.
+- Not tried yet: different networks, a TURN server, Firefox and Safari. Without TURN, some networks cannot connect.
 
 ## Testing and quality checks
 
@@ -344,6 +348,7 @@ apps/web   React single-page app
            src/i18n    English and Spanish texts, language detection
            src/meetings  meeting forms, dates and time zones, validation, data loading
            src/calls   the call: camera and WebRTC logic, signaling connection, tiles, controls and chat
+           src/messages  direct messages: the connection, conversations and requests
            src/blocks  blocking people: the Block button and the API hook
            src/forms   shared form logic (validation, field problems, submission)
            src/pages   screens; src/components shared UI pieces
