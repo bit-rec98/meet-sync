@@ -34,7 +34,8 @@ const MESSAGES: Record<HttpErrorCode, string> = {
   user_not_found: 'No registered user has this email.',
   already_invited: 'This user is already part of the meeting.',
   invitee_limit_reached: 'The meeting has reached its maximum number of invitees.',
-  invalid_state: 'The meeting is not in a state that allows this action.',
+  request_limit_reached: 'You have too many unanswered message requests.',
+  invalid_state: 'The current state does not allow this action.',
   payload_too_large: 'Request body is too large.',
   unsupported_media_type: 'Content-Type must be application/json.',
   rate_limited: 'Too many requests. Try again later.',
@@ -52,6 +53,7 @@ const DOMAIN_ERROR_STATUS: Record<DomainErrorCode, number> = {
   user_not_found: 404,
   already_invited: 409,
   invitee_limit_reached: 409,
+  request_limit_reached: 409,
   invalid_state: 409,
 };
 

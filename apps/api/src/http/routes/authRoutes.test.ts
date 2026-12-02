@@ -397,6 +397,7 @@ describe('rate limiting', () => {
     refresh: lenient,
     invite: lenient,
     block: lenient,
+    messageRequest: lenient,
     signaling: lenient,
     ...overrides,
   });

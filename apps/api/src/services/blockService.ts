@@ -9,12 +9,13 @@ import {
   shareAMeeting,
   type BlockRecord,
 } from '../repositories/blocks.js';
+import { findRequest } from '../repositories/messageRequests.js';
 
 export type BlockService = ReturnType<typeof createBlockService>;
 
 /**
  * Blocking between users (ADR-008). A user can block anyone they share a meeting with, in any state,
- * and unblock at any time. The blocked person is never told. Blocks are only read by the people who
+ * or have a message request with (it can outlive the meeting), and unblock at any time. The blocked person is never told. Blocks are only read by the people who
  * made them and by the signaling server (to hide chat in calls).
  */
 export function createBlockService({
@@ -28,14 +29,16 @@ export function createBlockService({
 }) {
   return {
     /**
-     * Blocks `targetId`. Unknown users, people the blocker shares no meeting with, and the blocker
+     * Blocks `targetId`. Unknown users, people the blocker has no link to, and the blocker
      * themselves all get the same `not_found`, so blocking cannot reveal whether an account exists.
      * Blocking again is harmless. Returns whether anything changed.
      */
     async block(blockerId: string, targetId: string): Promise<boolean> {
-      if (blockerId === targetId || !(await shareAMeeting(pool, blockerId, targetId))) {
-        throw new DomainError('not_found');
-      }
+      const related =
+        blockerId !== targetId &&
+        ((await shareAMeeting(pool, blockerId, targetId)) ||
+          (await findRequest(pool, blockerId, targetId)) !== null);
+      if (!related) throw new DomainError('not_found');
       const created = await insertBlock(pool, blockerId, targetId, now());
       if (created) events.blockChanged(blockerId, targetId, true);
       return created;

@@ -16,6 +16,7 @@ export type DomainErrorCode =
   | 'user_not_found'
   | 'already_invited'
   | 'invitee_limit_reached'
+  | 'request_limit_reached'
   | 'invalid_state';
 
 export class DomainError extends Error {

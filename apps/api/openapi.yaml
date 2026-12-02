@@ -29,6 +29,7 @@ tags:
   - name: Meetings
   - name: Calls
   - name: Blocks
+  - name: Messages
 paths:
   /health:
     get:
@@ -456,6 +457,134 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /message-requests:
+    get:
+      tags: [Messages]
+      summary: Message requests and contacts
+      description: |
+        Requests waiting for the caller's answer, the caller's own open requests, and the people with an accepted
+        request. A declined or blocked request looks like an unanswered one to the person who made it.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Requests and contacts.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageRequests'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+  /message-requests/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Messages]
+      summary: Ask to message a person
+      description: |
+        For someone the caller shares a meeting with that is not cancelled. The request carries no text. If that person
+        already asked, this accepts. A request that is not accepted ends after 30 days. Unknown users, strangers and
+        oneself all get `404`. Limited to 60 requests and answers per hour per user.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The request is open, or the two people can message each other.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [pending, accepted]
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            `request_limit_reached`: the caller has 20 requests that were not accepted. `invalid_state`: the caller
+            blocked this person.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /message-requests/{userId}/accept:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Messages]
+      summary: Accept a message request from this person
+      description: Both people can then message each other.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Answered. Repeating the same answer is harmless.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`invalid_state`: already answered differently, or the caller blocked this person.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /message-requests/{userId}/decline:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Messages]
+      summary: Decline a message request from this person
+      description: The person who asked is not told.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Answered. Repeating the same answer is harmless.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`invalid_state`: already answered differently, or the caller blocked this person.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /blocks:
     get:
       tags: [Blocks]
@@ -488,9 +617,9 @@ paths:
       tags: [Blocks]
       summary: Block a person
       description: |
-        Allowed for anyone the caller shares a meeting with, in any state, as host or invitee. Blocking hides
+        Allowed for anyone the caller shares a meeting with, in any state, or has a message request with. Blocking hides
         that person's chat from the caller in calls; the person is never told. Repeating a block keeps its
-        original date. An unknown user, someone the caller shares no meeting with, and the caller themselves
+        original date. An unknown user, someone the caller has no link to, and the caller themselves
         all get the same `404`, so this cannot reveal whether an account exists. Limited to 60 block and
         unblock requests per hour per user.
       security:
@@ -568,7 +697,7 @@ paths:
               example:
                 error:
                   code: invalid_state
-                  message: The meeting is not in a state that allows this action.
+                  message: The current state does not allow this action.
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -714,7 +843,7 @@ components:
           example:
             error:
               code: invalid_state
-              message: The meeting is not in a state that allows this action.
+              message: The current state does not allow this action.
     Forbidden:
       description: |
         The request is not allowed. For refresh and logout: its `Origin` is not an allowed web origin. For
@@ -764,6 +893,41 @@ components:
               code: rate_limited
               message: Too many requests. Try again later.
   schemas:
+    MessageRequests:
+      type: object
+      required: [incoming, outgoing, contacts]
+      properties:
+        incoming:
+          type: array
+          items:
+            type: object
+            required: [id, displayName, requestedAt, sharedMeetings]
+            properties:
+              id: { type: string, format: uuid }
+              displayName: { type: string }
+              requestedAt: { type: string, format: date-time }
+              sharedMeetings:
+                type: array
+                description: Titles of up to 3 shared meetings.
+                maxItems: 3
+                items: { type: string }
+        outgoing:
+          type: array
+          items:
+            type: object
+            required: [id, displayName, requestedAt]
+            properties:
+              id: { type: string, format: uuid }
+              displayName: { type: string }
+              requestedAt: { type: string, format: date-time }
+        contacts:
+          type: array
+          items:
+            type: object
+            required: [id, displayName]
+            properties:
+              id: { type: string, format: uuid }
+              displayName: { type: string }
     BlockList:
       type: object
       required: [items]
@@ -852,6 +1016,7 @@ components:
                 - user_not_found
                 - already_invited
                 - invitee_limit_reached
+                - request_limit_reached
                 - invalid_state
                 - payload_too_large
                 - unsupported_media_type

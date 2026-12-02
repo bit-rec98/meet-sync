@@ -67,14 +67,20 @@ export async function blockPairsAmong(
 }
 
 /**
- * Whether two users are both part of at least one meeting (as host or invitee), whatever its state.
- * This is who may block whom (ADR-008, amendment 1).
+ * Whether two users are both part of at least one meeting (as host or invitee). Any state counts
+ * for blocking; asking to message someone leaves out cancelled meetings (ADR-008).
  */
-export async function shareAMeeting(db: Executor, userA: string, userB: string): Promise<boolean> {
+export async function shareAMeeting(
+  db: Executor,
+  userA: string,
+  userB: string,
+  options: { exceptCancelled?: boolean } = {},
+): Promise<boolean> {
   const [rows] = await db.execute<RowDataPacket[]>(
     `SELECT 1 AS found FROM meetings m
       WHERE (m.host_id = ? OR EXISTS (SELECT 1 FROM meeting_invitees i WHERE i.meeting_id = m.id AND i.user_id = ?))
         AND (m.host_id = ? OR EXISTS (SELECT 1 FROM meeting_invitees i WHERE i.meeting_id = m.id AND i.user_id = ?))
+        ${options.exceptCancelled ? "AND m.status <> 'cancelled'" : ''}
       LIMIT 1`,
     [userA, userA, userB, userB],
   );

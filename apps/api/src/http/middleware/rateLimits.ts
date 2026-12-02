@@ -12,6 +12,8 @@ export type RateLimitSettings = {
   invite: RateLimitRule;
   /** Blocking and unblocking people. */
   block: RateLimitRule;
+  /** Asking to message someone, and answering. */
+  messageRequest: RateLimitRule;
   /** Tickets for opening a call connection, and the ICE server list. */
   signaling: RateLimitRule;
 };
@@ -29,6 +31,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   refresh: { windowMs: 15 * MINUTE_MS, limit: 30 },
   invite: { windowMs: 60 * MINUTE_MS, limit: 30 },
   block: { windowMs: 60 * MINUTE_MS, limit: 60 },
+  messageRequest: { windowMs: 60 * MINUTE_MS, limit: 60 },
   signaling: { windowMs: MINUTE_MS, limit: 30 },
 };
 
@@ -39,6 +42,7 @@ export type RateLimiters = {
   refresh: RequestHandler;
   invite: RequestHandler;
   block: RequestHandler;
+  messageRequest: RequestHandler;
   signaling: RequestHandler;
 };
 
@@ -102,6 +106,7 @@ export function createRateLimiters(settings: RateLimitSettings): RateLimiters {
     refresh: limiter(settings.refresh, { keyGenerator: clientKey }),
     invite: limiter(settings.invite, { keyGenerator: userOrClientKey }),
     block: limiter(settings.block, { keyGenerator: userOrClientKey }),
+    messageRequest: limiter(settings.messageRequest, { keyGenerator: userOrClientKey }),
     signaling: limiter(settings.signaling, { keyGenerator: userOrClientKey }),
   };
 }

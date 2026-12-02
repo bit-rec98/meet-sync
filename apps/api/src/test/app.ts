@@ -24,6 +24,7 @@ export const LENIENT_RATE_LIMITS: RateLimitSettings = {
   refresh: NO_PRACTICAL_LIMIT,
   invite: NO_PRACTICAL_LIMIT,
   block: NO_PRACTICAL_LIMIT,
+  messageRequest: NO_PRACTICAL_LIMIT,
   signaling: NO_PRACTICAL_LIMIT,
 };
 

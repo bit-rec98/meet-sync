@@ -13,6 +13,7 @@ export function createTestPool(): Pool {
 
 /** Child tables first, so foreign keys are respected. The runtime account cannot TRUNCATE. */
 const TABLES_IN_DELETE_ORDER = [
+  'message_requests',
   'user_blocks',
   'meeting_invitees',
   'meetings',
