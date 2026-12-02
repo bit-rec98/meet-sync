@@ -298,12 +298,14 @@ cancelled), or have a message request with, from the meeting details or from tha
 
 ## Message requests
 
-The first part of direct messages; sending messages and the screens are not built yet.
+The server side of direct messages. Sending messages and the screens are not built yet.
 
 - Someone must accept before you can message them. You can ask anyone you share a meeting with, unless it was cancelled.
 - A request has no text. It ends after 30 days, and you can have 20 that were not accepted.
 - If you are declined or blocked, it looks the same as no answer.
 - Stored: who asked whom, the answer, and the dates. No messages.
+- A WebSocket that stays open while signed in lets two accepted people connect their browsers. It carries no text
+  (see `packages/signaling-protocol/README.md`).
 - API: `/api/v1/message-requests` (see `apps/api/openapi.yaml`).
 
 ## Testing and quality checks

@@ -121,6 +121,21 @@ they already share, so the text is end-to-end encrypted like the media and does 
   (`normalizeChatText`). Receivers refuse anything over `CHAT_MAX_RAW_LENGTH` before parsing.
 - Rate: `CHAT_RATE` (a burst of 5, then one per second). Senders hold themselves to it and receivers drop the excess.
 
+## Direct-message connection
+
+A second WebSocket, `MESSAGING_PATH` (`/api/v1/ws/messages`), stays open while someone is signed in. Its ticket comes
+from `POST /api/v1/message-tickets`. It only helps two browsers connect: no message can carry text.
+
+- **Client sends:** `open {userId}`, `close {conversation}`, and the setup messages `offer`, `answer` and
+  `ice-candidate`, each with a `conversation`.
+- **Server sends:** `opened {conversation, userId, initiator}` to both people (the initiator makes the offer),
+  `unavailable {userId}`, `closed {conversation}`, the setup messages, `requests-changed`, `bye {reason}` and
+  `error {code}`.
+- `unavailable` never says why: not accepted, blocked, offline, unknown and too many tries all look the same.
+- A block closes the conversation, which looks like the other person going away.
+- Each user has one connection: the newest replaces the older (`bye: replaced`, code 4001). Every connection ends
+  after one hour (`bye: expired`, code 4006) and the client opens a new one.
+
 ## Using it
 
 ```ts
