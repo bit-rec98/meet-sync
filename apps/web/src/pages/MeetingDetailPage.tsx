@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { ButtonLink } from '../components/ButtonLink';
@@ -108,9 +108,9 @@ export function MeetingDetailPage() {
           <Button variant="secondary" onClick={reload}>
             {t('common.retry')}
           </Button>
-          <Link to="/" className="font-medium text-link underline">
+          <ButtonLink to="/" variant="secondary">
             {t('meeting.back')}
-          </Link>
+          </ButtonLink>
         </div>
       </div>
     );
@@ -137,11 +137,11 @@ export function MeetingDetailPage() {
       className="mt-6"
       aria-busy={state.refreshing || undefined}
     >
-      <Link to="/" className="text-sm font-medium text-link underline">
+      <ButtonLink to="/" variant="secondary">
         {t('meeting.back')}
-      </Link>
+      </ButtonLink>
 
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
         <h1 id="meeting-title" className="text-2xl font-semibold">
           {meeting.title}
         </h1>

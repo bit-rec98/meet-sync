@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useAuth } from '../auth/useAuth';
 import { BlockToggle } from '../blocks/BlockToggle';
 import { CallControls } from '../calls/CallControls';
@@ -10,6 +10,7 @@ import { useCall } from '../calls/useCall';
 import { VideoTile } from '../calls/VideoTile';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
+import { ButtonLink } from '../components/ButtonLink';
 import { usePageTitle } from '../components/usePageTitle';
 import type { Meeting } from '../api/meetingsApi';
 import { describeLoadFailure } from '../meetings/meetingErrors';
@@ -58,9 +59,9 @@ function CallScreen({ meetingId }: { meetingId: string }) {
           <Button variant="secondary" onClick={reload}>
             {t('common.retry')}
           </Button>
-          <Link to="/" className="font-medium text-link underline">
+          <ButtonLink to="/" variant="secondary">
             {t('meeting.back')}
-          </Link>
+          </ButtonLink>
         </div>
       </div>
     );
@@ -85,9 +86,9 @@ function CallRoom({ meeting }: { meeting: Meeting }) {
   const detailPath = `/meetings/${encodeURIComponent(meeting.id)}`;
   const selfName = user?.displayName ?? '';
   const backLink = (
-    <Link to={detailPath} className="text-sm font-medium text-link underline">
+    <ButtonLink to={detailPath} variant="secondary">
       {t('call.back')}
-    </Link>
+    </ButtonLink>
   );
 
   if (state.phase === 'ended' && state.endReason) {
@@ -98,7 +99,7 @@ function CallRoom({ meeting }: { meeting: Meeting }) {
           id="call-ended"
           ref={headingRef}
           tabIndex={-1}
-          className="mt-3 text-2xl font-semibold outline-none"
+          className="mt-4 text-2xl font-semibold outline-none"
         >
           {t('call.ended.heading')}
         </h1>
@@ -122,7 +123,7 @@ function CallRoom({ meeting }: { meeting: Meeting }) {
     return (
       <section aria-labelledby="call-title" className="mt-6">
         {backLink}
-        <h1 id="call-title" className="mt-3 text-2xl font-semibold">
+        <h1 id="call-title" className="mt-4 text-2xl font-semibold">
           {meeting.title}
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
@@ -201,7 +202,7 @@ function CallRoom({ meeting }: { meeting: Meeting }) {
   return (
     <section aria-labelledby="call-title" className="mt-6">
       {backLink}
-      <h1 id="call-title" className="mt-3 text-2xl font-semibold">
+      <h1 id="call-title" className="mt-4 text-2xl font-semibold">
         {meeting.title}
       </h1>
 

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 import { BlockToggle } from '../blocks/BlockToggle';
 import { useBlocks } from '../blocks/useBlocks';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
+import { ButtonLink } from '../components/ButtonLink';
 import { usePageTitle } from '../components/usePageTitle';
 import { describeLoadFailure } from '../meetings/meetingErrors';
 import { useMeetingText } from '../meetings/useMeetingText';
@@ -19,10 +19,10 @@ export function BlockedPage() {
 
   return (
     <section aria-labelledby="blocked-title" className="mt-6">
-      <Link to="/" className="text-sm font-medium text-link underline">
+      <ButtonLink to="/" variant="secondary">
         {t('meeting.back')}
-      </Link>
-      <h1 id="blocked-title" className="mt-3 text-2xl font-semibold">
+      </ButtonLink>
+      <h1 id="blocked-title" className="mt-4 text-2xl font-semibold">
         {t('blocks.title')}
       </h1>
       <p className="mt-2 max-w-2xl text-ink-muted">{t('blocks.intro')}</p>

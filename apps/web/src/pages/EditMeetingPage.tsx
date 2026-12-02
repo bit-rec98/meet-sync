@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
+import { ButtonLink } from '../components/ButtonLink';
 import { usePageTitle } from '../components/usePageTitle';
 import { describeLoadFailure } from '../meetings/meetingErrors';
 import { MeetingForm } from '../meetings/MeetingForm';
@@ -46,9 +47,9 @@ export function EditMeetingPage() {
       <section className="mt-6">
         <h1 className="text-xl font-semibold">{t('meetingForm.editTitle')}</h1>
         <Alert variant="info">{t('meeting.cannotEdit')}</Alert>
-        <Link to={detailPath} className="mt-4 inline-block font-medium text-link underline">
-          {t('meeting.back')}
-        </Link>
+        <ButtonLink to={detailPath} variant="secondary" className="mt-4">
+          {t('call.back')}
+        </ButtonLink>
       </section>
     );
   }

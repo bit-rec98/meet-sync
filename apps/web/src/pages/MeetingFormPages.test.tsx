@@ -280,7 +280,7 @@ describe('editing a meeting', () => {
       });
       expect(await screen.findByText('This meeting can no longer be edited.')).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
-      expect(screen.getByRole('link', { name: 'Back to meetings' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Back to the meeting' })).toBeTruthy();
       view.unmount();
     }
   });
