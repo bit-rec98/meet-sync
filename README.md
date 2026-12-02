@@ -306,6 +306,8 @@ Write to someone outside a call, from the **Messages** page or the **Message** b
   online. Without a confirmation in 15 seconds a message shows "Not delivered" and can be tried again.
 - **Nothing is saved:** messages disappear when the tab is reloaded or closed. The server stores only who asked whom,
   the answer, and the dates.
+- **Writing indicator:** shown while the two browsers are already connected, so not before the first message. It
+  carries no text and does not pass through the server.
 - **One tab at a time:** the newest tab or device receives messages; "Use here" takes them back.
 - The server closes a conversation when someone blocks, and the direct connection closes after 5 quiet minutes.
 - API: `/api/v1/message-requests` and `/api/v1/message-tickets` (see `apps/api/openapi.yaml`). The WebSocket is
