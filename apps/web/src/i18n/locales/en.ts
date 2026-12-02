@@ -308,6 +308,7 @@ export const en = {
     outgoingNote: 'These are not accepted yet. They end 30 days after you sent them.',
     notSaved: 'Messages are not saved. They disappear when you reload or close this tab.',
     log: 'Messages with {{name}}',
+    typing: '{{name}} is writing…',
     empty: 'No messages yet.',
     you: 'You',
     label: 'Message',

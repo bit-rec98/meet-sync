@@ -22,6 +22,9 @@ import type {
 export const DELIVERY_TIMEOUT_MS = 15_000;
 export const IDLE_MS = 5 * 60_000;
 export const MAX_ENTRIES = 500;
+/** How often "writing" is sent, and how long it is shown without hearing it again. */
+export const TYPING_EVERY_MS = 3000;
+export const TYPING_SHOWN_MS = 5000;
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30_000;
 
@@ -45,6 +48,8 @@ type Link = {
   hasRemote: boolean;
   candidates: IceCandidateInit[];
   idle: ReturnType<typeof setTimeout> | undefined;
+  /** When "writing" was last sent. */
+  typingSent: number;
   closed: boolean;
 };
 
@@ -60,7 +65,13 @@ export function createMessagingSession({
   onRequestsChanged,
   now = Date.now,
 }: MessagingDependencies) {
-  let state: MessagingState = { connection: 'connecting', conversations: {}, unread: {} };
+  let state: MessagingState = {
+    connection: 'connecting',
+    conversations: {},
+    unread: {},
+    typing: {},
+  };
+  const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const listeners = new Set<() => void>();
   const links = new Map<string, Link>(); // by user id
   const deliveries = new Map<string, ReturnType<typeof setTimeout>>(); // by message id
@@ -108,6 +119,19 @@ export function createMessagingSession({
     }
   }
 
+  function setTyping(userId: string, isTyping: boolean): void {
+    clearTimeout(typingTimers.get(userId));
+    if (isTyping) {
+      typingTimers.set(
+        userId,
+        setTimeout(() => setTyping(userId, false), TYPING_SHOWN_MS),
+      );
+    }
+    if (isTyping === (state.typing[userId] ?? false)) return;
+    const { [userId]: _previous, ...others } = state.typing;
+    update({ typing: isTyping ? { ...others, [userId]: true } : others });
+  }
+
   // --- The direct connection to one person -------------------------------------------------------
 
   function dropLink(link: Link, tellServer: boolean): void {
@@ -115,6 +139,7 @@ export function createMessagingSession({
     link.closed = true;
     clearTimeout(link.idle);
     if (links.get(link.userId) === link) links.delete(link.userId);
+    setTyping(link.userId, false);
     if (tellServer) socket?.send({ type: 'close', conversation: link.conversation });
     if (link.data) {
       link.data.onmessage = null;
@@ -150,7 +175,7 @@ export function createMessagingSession({
     if (link.data?.readyState !== 'open') return false;
     try {
       link.data.send(JSON.stringify(message));
-      touch(link);
+      if (message.type !== 'typing') touch(link);
       return true;
     } catch {
       return false; // it closed in the meantime; the delivery timer reports it
@@ -170,6 +195,7 @@ export function createMessagingSession({
     const message = parseDirectMessage(data);
     if (!message) return;
     const { userId } = link;
+    if (message.type === 'typing') return setTyping(userId, true);
     if (message.type === 'received') {
       const entry = entriesOf(userId).find((item) => item.id === message.id);
       if (entry?.self && entry.status !== 'delivered') setStatus(userId, entry.id, 'delivered');
@@ -177,6 +203,7 @@ export function createMessagingSession({
     }
     if (!rateFor(theirRate, userId).take()) return; // too fast: dropped and not confirmed
     touch(link);
+    setTyping(userId, false);
     if (!entriesOf(userId).some((entry) => entry.id === message.id)) {
       setEntries(userId, [
         ...entriesOf(userId),
@@ -208,6 +235,7 @@ export function createMessagingSession({
       hasRemote: false,
       candidates: [],
       idle: undefined,
+      typingSent: -Infinity,
       closed: false,
     };
     links.set(userId, link);
@@ -376,7 +404,7 @@ export function createMessagingSession({
         stopTimer = setTimeout(() => {
           running = false;
           releaseSocket();
-          update({ connection: 'connecting', conversations: {}, unread: {} });
+          update({ connection: 'connecting', conversations: {}, unread: {}, typing: {} });
         }, 0);
       };
     },
@@ -395,10 +423,19 @@ export function createMessagingSession({
       }
     },
 
+    /** The user is writing. Only tells someone already connected: it never opens a connection. */
+    typing(userId: string): void {
+      const link = links.get(userId);
+      if (!link || now() - link.typingSent < TYPING_EVERY_MS) return;
+      if (transmit(link, { type: 'typing' })) link.typingSent = now();
+    },
+
     send(userId: string, text: string): DirectSendResult {
       const normalized = normalizeChatText(text);
       if (normalized === null) return 'invalid';
       if (!rateFor(ownRate, userId).take()) return 'too_fast';
+      const link = links.get(userId);
+      if (link) link.typingSent = -Infinity; // the next message shows at once
       const id = crypto.randomUUID();
       setEntries(userId, [
         ...entriesOf(userId),

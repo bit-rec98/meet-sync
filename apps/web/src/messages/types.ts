@@ -36,6 +36,8 @@ export type MessagingState = {
   /** By the other person's user id. Kept only in memory. */
   conversations: Readonly<Record<string, readonly DirectEntry[]>>;
   unread: Readonly<Record<string, number>>;
+  /** People who are writing to the user now. */
+  typing: Readonly<Record<string, true>>;
 };
 
 export type DirectSendResult = 'sent' | 'invalid' | 'too_fast';

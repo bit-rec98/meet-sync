@@ -6,6 +6,8 @@ import {
   DELIVERY_TIMEOUT_MS,
   IDLE_MS,
   MAX_ENTRIES,
+  TYPING_EVERY_MS,
+  TYPING_SHOWN_MS,
   createMessagingSession,
 } from './messagingSession';
 import type { MessagingChannel } from './types';
@@ -393,5 +395,61 @@ describe('receiving', () => {
       pc().chat.receive(incoming(`m${i}`, crypto.randomUUID()));
     }
     expect([entries().length, entries()[0]!.text]).toEqual([MAX_ENTRIES, 'm5']);
+  });
+});
+
+describe('the writing indicator', () => {
+  const typing = JSON.stringify({ type: 'typing' });
+
+  it('is sent at most every three seconds, and again right after a message', async () => {
+    const { session, pc } = await linked();
+    const count = () => sentOn(pc()).filter((message) => message.type === 'typing').length;
+    session.typing(BEN);
+    session.typing(BEN);
+    await vi.advanceTimersByTimeAsync(TYPING_EVERY_MS - 1);
+    session.typing(BEN);
+    expect(count()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    session.typing(BEN);
+    expect(count()).toBe(2);
+    session.send(BEN, 'hi');
+    session.typing(BEN);
+    expect(count()).toBe(3);
+  });
+
+  it('never opens a connection, keeps one open, or reaches the server', async () => {
+    const apart = await online();
+    apart.session.typing(BEN);
+    expect(apart.socket().sent).toEqual([]);
+
+    const { session, pc, socket } = await linked();
+    const before = socket().sent.length;
+    await vi.advanceTimersByTimeAsync(IDLE_MS - 1);
+    session.typing(BEN);
+    pc().chat.receive(typing);
+    expect(socket().sent).toHaveLength(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pc().closed).toBe(true);
+  });
+
+  it('is shown until it goes quiet, a message arrives, or the connection ends', async () => {
+    const { session, pc, socket, entries } = await linked();
+    const shown = () => session.getState().typing;
+    pc().chat.receive(typing);
+    await vi.advanceTimersByTimeAsync(TYPING_SHOWN_MS - 1);
+    pc().chat.receive(typing);
+    await vi.advanceTimersByTimeAsync(TYPING_SHOWN_MS - 1);
+    expect(shown()).toEqual({ [BEN]: true });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(shown()).toEqual({});
+
+    pc().chat.receive(typing);
+    pc().chat.receive(incoming('here'));
+    expect(shown()).toEqual({});
+    expect(entries()).toHaveLength(1);
+
+    pc().chat.receive(typing);
+    socket().onMessage?.({ type: 'closed', conversation: TALK });
+    expect(shown()).toEqual({});
   });
 });

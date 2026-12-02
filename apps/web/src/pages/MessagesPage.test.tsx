@@ -141,7 +141,7 @@ describe('a conversation', () => {
     expect(document.body.textContent).toContain('Messages are not saved');
     await user.type(screen.getByLabelText('Message'), 'private words{Enter}');
     expect(log()).toContain('Sending…');
-    const message = JSON.parse(chat.sent[0]!) as { id: string; text: string };
+    const message = JSON.parse(chat.sent.at(-1)!) as { id: string; text: string };
     expect(message.text).toBe('private words');
     await act(async () => chat.receive(JSON.stringify({ type: 'received', id: message.id })));
     expect(log()).toContain('Delivered');
@@ -168,6 +168,24 @@ describe('a conversation', () => {
     expect(log()).toContain('Sending…');
     expect(messaging.sent.at(-1)).toEqual({ type: 'open', userId: BEN.id });
     expect(chat.closed).toBe(true);
+  });
+
+  it('tells the other person while writing, and shows when they write', async () => {
+    const { user, chat } = await talking();
+    await user.type(screen.getByLabelText('Message'), '  ');
+    expect(chat.sent).toEqual([]);
+    await user.type(screen.getByLabelText('Message'), 'secret draft');
+    expect(chat.sent).toEqual(['{"type":"typing"}']);
+    await act(async () => chat.receive('{"type":"typing"}'));
+    expect(screen.getByText('Ben Brown is writing…')).toBeTruthy();
+    await act(async () => chat.receive(JSON.stringify({ type: 'message', id: MSG, text: 'done' })));
+    expect(screen.queryByText('Ben Brown is writing…')).toBeNull();
+  });
+
+  it('offers the way back to the meetings', async () => {
+    const { user } = await talking();
+    await user.click(screen.getByRole('link', { name: 'Back to meetings' }));
+    expect(await screen.findByRole('heading', { name: 'Meetings', level: 1 })).toBeTruthy();
   });
 
   it('explains an empty message', async () => {

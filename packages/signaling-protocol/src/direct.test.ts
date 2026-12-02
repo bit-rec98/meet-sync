@@ -9,6 +9,7 @@ describe('parseDirectMessage', () => {
     for (const message of [
       { type: 'message', id: ID, text: 'hi\nthere' },
       { type: 'received', id: ID },
+      { type: 'typing' },
     ]) {
       expect(parseDirectMessage(JSON.stringify(message))).toEqual(message);
     }
@@ -22,6 +23,7 @@ describe('parseDirectMessage', () => {
       { type: 'message', id: ID, text: 'a'.repeat(CHAT_MAX_LENGTH + 1) },
       { type: 'message', id: ID, text: 'hi', from: ID },
       { type: 'received' },
+      { type: 'typing', text: 'draft' },
     ]) {
       expect(parseDirectMessage(JSON.stringify(message))).toBeNull();
     }

@@ -6,6 +6,7 @@ import { BlockToggle } from '../blocks/BlockToggle';
 import { useBlocks } from '../blocks/useBlocks';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
+import { ButtonLink } from '../components/ButtonLink';
 import { usePageTitle } from '../components/usePageTitle';
 import { Conversation } from '../messages/Conversation';
 import { useMessages, useMessagingState } from '../messages/context';
@@ -26,7 +27,10 @@ export function MessagesPage() {
 
   return (
     <div className="mt-6">
-      <h1 className="text-2xl font-semibold">{t('messages.title')}</h1>
+      <ButtonLink to="/" variant="secondary">
+        {t('meeting.back')}
+      </ButtonLink>
+      <h1 className="mt-4 text-2xl font-semibold">{t('messages.title')}</h1>
 
       {connection === 'elsewhere' ? (
         <Alert variant="info">

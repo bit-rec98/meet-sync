@@ -9,7 +9,7 @@ import { useMessages, useMessagingState } from './context';
 export function Conversation({ person, blocked }: { person: MessagePerson; blocked: boolean }) {
   const { t, i18n } = useTranslation();
   const { session } = useMessages();
-  const { conversations, connection } = useMessagingState(session);
+  const { conversations, connection, typing } = useMessagingState(session);
   const entries = conversations[person.id] ?? [];
   const [draft, setDraft] = useState('');
   const [problem, setProblem] = useState<'invalid' | 'too_fast' | null>(null);
@@ -87,6 +87,9 @@ export function Conversation({ person, blocked }: { person: MessagePerson; block
           </li>
         ))}
       </ol>
+      <p role="status" className="mt-2 min-h-5 text-sm text-ink-muted">
+        {typing[person.id] ? t('messages.typing', { name: person.displayName }) : ''}
+      </p>
       {blocked ? (
         <p className="mt-3 text-sm">{t('messages.blocked')}</p>
       ) : (
@@ -106,7 +109,10 @@ export function Conversation({ person, blocked }: { person: MessagePerson; block
               value={draft}
               maxLength={CHAT_MAX_LENGTH}
               rows={2}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                if (event.target.value.trim() !== '') session.typing(person.id);
+              }}
               onKeyDown={handleKeyDown}
               aria-describedby={`${inputId}-problem`}
               className="mt-1 w-full resize-y rounded-lg border border-control-edge bg-field px-3 py-2"

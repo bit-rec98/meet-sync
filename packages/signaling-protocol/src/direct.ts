@@ -14,6 +14,8 @@ const directSchema = z.discriminatedUnion('type', [
     text: z.string().refine((text) => normalizeChatText(text) === text),
   }),
   z.strictObject({ type: z.literal('received'), id: z.uuid() }),
+  /** The sender is writing. Carries no text. */
+  z.strictObject({ type: z.literal('typing') }),
 ]);
 export type DirectMessage = z.infer<typeof directSchema>;
 

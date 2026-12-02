@@ -313,6 +313,7 @@ export const es: Translations = {
     outgoingNote: 'Todavía no se aceptaron. Terminan 30 días después de enviarlas.',
     notSaved: 'Los mensajes no se guardan. Desaparecen al recargar o cerrar esta pestaña.',
     log: 'Mensajes con {{name}}',
+    typing: '{{name}} está escribiendo…',
     empty: 'Todavía no hay mensajes.',
     you: 'Tú',
     label: 'Mensaje',
