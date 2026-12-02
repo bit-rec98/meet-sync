@@ -1,13 +1,13 @@
 import { buildSignalingUrl, openSignalingChannel, type WebSocketLike } from './signalingChannel';
 import type { CallEnvironment, DataChannelLike, PeerConnectionLike, StreamLike } from './types';
 
-function configuredSignalingUrl(): string | undefined {
+export function configuredSignalingUrl(): string | undefined {
   const value: unknown = import.meta.env['VITE_SIGNALING_URL'];
   return typeof value === 'string' ? value : undefined;
 }
 
 /** The browser's WebSocket, with handlers that take only what the call logic reads. */
-function adaptWebSocket(address: string): WebSocketLike {
+export function adaptWebSocket(address: string): WebSocketLike {
   const socket = new WebSocket(address);
   const adapted: WebSocketLike = {
     get readyState() {
@@ -36,13 +36,15 @@ function adaptDataChannel(channel: RTCDataChannel): DataChannelLike {
     send: (data) => channel.send(data),
     close: () => channel.close(),
     onmessage: null,
+    onopen: null,
   };
+  channel.onopen = () => adapted.onopen?.();
   channel.onmessage = (event: MessageEvent<unknown>) => adapted.onmessage?.({ data: event.data });
   return adapted;
 }
 
 /** The browser's RTCPeerConnection, with handlers that take only what the call logic reads. */
-function adaptPeerConnection(configuration: RTCConfiguration): PeerConnectionLike {
+export function adaptPeerConnection(configuration: RTCConfiguration): PeerConnectionLike {
   const connection = new RTCPeerConnection(configuration);
   const adapted: PeerConnectionLike = {
     createDataChannel: (label, options) =>

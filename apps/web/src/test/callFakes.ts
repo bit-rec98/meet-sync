@@ -49,6 +49,7 @@ export class FakeDataChannel implements DataChannelLike {
   closed = false;
   failSend = false;
   onmessage: DataChannelLike['onmessage'] = null;
+  onopen: DataChannelLike['onopen'] = null;
   constructor(
     readonly label: string,
     readonly options: DataChannelOptions,
@@ -64,6 +65,7 @@ export class FakeDataChannel implements DataChannelLike {
   /** The channel opened. */
   open(): void {
     this.readyState = 'open';
+    this.onopen?.();
   }
   /** The other person sent something. */
   receive(data: unknown): void {

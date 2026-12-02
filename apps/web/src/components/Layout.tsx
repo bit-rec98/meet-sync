@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet } from 'react-router';
 import { useAuth } from '../auth/useAuth';
+import { MessagesLink } from '../messages/MessagesLink';
 import { Brand } from './Brand';
 import { Button } from './Button';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -19,13 +20,14 @@ export function Layout() {
       </a>
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
         <Brand />
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <LanguageSwitcher />
           {status === 'authenticated' && user ? (
             <>
               <span className="hidden text-sm text-ink-muted sm:inline">
                 {t('nav.signedInAs', { name: user.displayName })}
               </span>
+              <MessagesLink />
               <Link to="/blocked" className="text-sm font-medium text-link underline">
                 {t('nav.blocked')}
               </Link>

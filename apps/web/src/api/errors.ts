@@ -11,6 +11,7 @@ export const API_ERROR_CODES = [
   'user_not_found',
   'already_invited',
   'invitee_limit_reached',
+  'request_limit_reached',
   'invalid_state',
   'payload_too_large',
   'unsupported_media_type',

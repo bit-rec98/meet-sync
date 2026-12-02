@@ -10,6 +10,7 @@ import { useAuth } from '../auth/useAuth';
 import { BlockToggle } from '../blocks/BlockToggle';
 import { useBlocks } from '../blocks/useBlocks';
 import type { ErrorTextKey } from '../forms/failure';
+import { MessageButton } from '../messages/MessageButton';
 import { InviteesSection } from '../meetings/InviteesSection';
 import { describeActionFailure, describeLoadFailure } from '../meetings/meetingErrors';
 import { MeetingBadges } from '../meetings/MeetingBadges';
@@ -36,15 +37,18 @@ export function MeetingDetailPage() {
   const { state, reload } = useResource(`meeting:${id}`, () => api.get(id));
   const blocks = useBlocks();
 
-  /** The Block button for someone other than the user. */
-  const blockControl = (person: { id: string; displayName: string }) =>
+  /** The Message and Block buttons for someone other than the user. */
+  const personControls = (person: { id: string; displayName: string }) =>
     person.id === user?.id || blocks.state.status !== 'success' ? null : (
-      <BlockToggle
-        name={person.displayName}
-        blocked={blocks.blockedIds.has(person.id)}
-        onBlock={() => blocks.block(person.id)}
-        onUnblock={() => blocks.unblock(person.id)}
-      />
+      <span className="flex flex-wrap items-start gap-2">
+        {blocks.blockedIds.has(person.id) ? null : <MessageButton person={person} />}
+        <BlockToggle
+          name={person.displayName}
+          blocked={blocks.blockedIds.has(person.id)}
+          onBlock={() => blocks.block(person.id)}
+          onUnblock={() => blocks.unblock(person.id)}
+        />
+      </span>
     );
 
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
@@ -173,7 +177,7 @@ export function MeetingDetailPage() {
           <dt className="text-sm text-ink-muted">{t('meeting.host')}</dt>
           <dd className="flex flex-wrap items-start justify-between gap-2">
             <span className="font-medium">{meeting.host.displayName}</span>
-            {blockControl(meeting.host)}
+            {personControls(meeting.host)}
           </dd>
         </div>
         {meeting.description ? (
@@ -245,7 +249,7 @@ export function MeetingDetailPage() {
           reload();
         }}
         onActionFailed={setActionError}
-        renderPersonControl={blockControl}
+        renderPersonControl={personControls}
       />
     </article>
   );

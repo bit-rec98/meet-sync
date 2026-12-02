@@ -8,6 +8,8 @@ import type { User } from '../api/types';
 import { AuthProvider } from '../auth/AuthProvider';
 import { CallEnvironmentContext } from '../calls/environmentContext';
 import type { CallEnvironment } from '../calls/types';
+import { MessagingEnvironmentContext } from '../messages/environment';
+import type { MessagingEnvironment } from '../messages/types';
 import { createI18n } from '../i18n';
 import type { Language } from '../i18n/language';
 import { apiError, createFakeApi, reply, type FakeApi, type Handler } from './fakeApi';
@@ -35,9 +37,19 @@ export function signedInApi(user: User = ANA, routes: Record<string, Handler> = 
     [ME]: () => reply(200, { user }),
     // The start page lists meetings; by default the user has none.
     [UPCOMING]: () => reply(200, list([])),
+    // Every page keeps the message connection and the requests.
+    'GET /api/v1/message-requests': () => reply(200, { incoming: [], outgoing: [], contacts: [] }),
+    'POST /api/v1/message-tickets': () => reply(201, { ticket: 'm', expiresInSeconds: 30 }),
     ...routes,
   });
 }
+
+const NO_MESSAGING: MessagingEnvironment = {
+  openSocket: () => new Promise(() => undefined),
+  createPeerConnection: () => {
+    throw new Error('not available');
+  },
+};
 
 type RenderOptions = {
   api: FakeApi;
@@ -49,6 +61,8 @@ type RenderOptions = {
   extra?: ReactNode;
   /** Replaces the browser's camera and WebRTC for the call screen. */
   callEnvironment?: CallEnvironment;
+  /** Replaces the message connection; by default it never finishes connecting. */
+  messagingEnvironment?: MessagingEnvironment;
   /** Router state the first page is opened with, as when another page navigates here. */
   state?: unknown;
 };
@@ -67,6 +81,7 @@ export function renderApp({
   strict = false,
   extra,
   callEnvironment,
+  messagingEnvironment = NO_MESSAGING,
   state,
 }: RenderOptions) {
   const i18n = createI18n(language);
@@ -76,7 +91,9 @@ export function renderApp({
       <MemoryRouter initialEntries={[{ ...splitRoute(route), state }]}>
         <AuthProvider fetch={api.fetch}>
           <CallEnvironmentContext value={callEnvironment ?? null}>
-            <App />
+            <MessagingEnvironmentContext value={messagingEnvironment}>
+              <App />
+            </MessagingEnvironmentContext>
           </CallEnvironmentContext>
           {extra}
         </AuthProvider>

@@ -35,6 +35,7 @@ export interface DataChannelLike {
   send(data: string): void;
   close(): void;
   onmessage: ((event: { data: unknown }) => void) | null;
+  onopen: (() => void) | null;
 }
 
 export type DataChannelOptions = { negotiated: true; id: number; ordered: true };

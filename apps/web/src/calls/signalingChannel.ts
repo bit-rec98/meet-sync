@@ -1,6 +1,14 @@
 import { SIGNALING_PATH, parseServerMessage } from '@meet-sync/signaling-protocol';
 import type { SignalingChannel } from './types';
 
+/** An open WebSocket with typed messages. */
+export type TypedChannel<Out, In> = {
+  send(message: Out): void;
+  close(): void;
+  onMessage: ((message: In) => void) | null;
+  onClose: ((event: { code: number }) => void) | null;
+};
+
 /** The part of the browser's WebSocket that is used; tests provide a fake. */
 export interface WebSocketLike {
   readonly readyState: number;
@@ -25,10 +33,19 @@ export function openSignalingChannel(
   url: string,
   createWebSocket: WebSocketFactory,
 ): Promise<SignalingChannel> {
+  return openTypedChannel(url, createWebSocket, parseServerMessage);
+}
+
+/** The same for any protocol, given how to parse the server's messages. */
+export function openTypedChannel<Out, In>(
+  url: string,
+  createWebSocket: WebSocketFactory,
+  parse: (text: string) => In | null,
+): Promise<TypedChannel<Out, In>> {
   return new Promise((resolve, reject) => {
     const socket = createWebSocket(url);
 
-    const channel: SignalingChannel = {
+    const channel: TypedChannel<Out, In> = {
       onMessage: null,
       onClose: null,
       send(message) {
@@ -49,7 +66,7 @@ export function openSignalingChannel(
     };
     socket.onmessage = (event) => {
       if (typeof event.data !== 'string') return;
-      const message = parseServerMessage(event.data);
+      const message = parse(event.data);
       if (message) channel.onMessage?.(message);
     };
   });
@@ -60,6 +77,8 @@ export type SignalingAddress = {
   /** `VITE_SIGNALING_URL`: the WebSocket address on the API host, needed in production. */
   override?: string | undefined;
   page: { protocol: string; host: string };
+  /** Added to the call address: `/messages` for direct messages. */
+  suffix?: string;
 };
 
 /**
@@ -67,12 +86,17 @@ export type SignalingAddress = {
  * derived from the page. In production the browser connects straight to the API host, because Netlify
  * cannot proxy WebSockets, and `VITE_SIGNALING_URL` says where.
  */
-export function buildSignalingUrl({ ticket, override, page }: SignalingAddress): string {
+export function buildSignalingUrl({
+  ticket,
+  override,
+  page,
+  suffix = '',
+}: SignalingAddress): string {
   const base =
     override && override.trim() !== ''
       ? override.trim()
       : `${page.protocol === 'https:' ? 'wss:' : 'ws:'}//${page.host}${SIGNALING_PATH}`;
   if (!/^wss?:\/\//.test(base))
     throw new Error('The signaling address must start with ws:// or wss://');
-  return `${base}?ticket=${encodeURIComponent(ticket)}`;
+  return `${base}${suffix}?ticket=${encodeURIComponent(ticket)}`;
 }

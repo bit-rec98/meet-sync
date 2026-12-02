@@ -16,6 +16,8 @@ export const es: Translations = {
   nav: {
     logout: 'Cerrar sesión',
     signedInAs: 'Sesión iniciada como {{name}}',
+    messages: 'Mensajes',
+    messagesWaiting: 'Mensajes ({{count}})',
     blocked: 'Personas bloqueadas',
   },
   fields: {
@@ -260,7 +262,7 @@ export const es: Translations = {
   blocks: {
     title: 'Personas bloqueadas',
     intro:
-      'No ves los mensajes de chat de las personas que bloqueaste. No se les avisa que las bloqueaste, y puedes desbloquearlas cuando quieras.',
+      'No ves los mensajes de chat de las personas que bloqueaste, y no pueden escribirte. No se les avisa que las bloqueaste, y puedes desbloquearlas cuando quieras.',
     none: 'No bloqueaste a nadie.',
     blockedOn: 'Bloqueada el {{date}}',
     block: 'Bloquear',
@@ -270,7 +272,7 @@ export const es: Translations = {
     blockedBadge: 'Bloqueada',
     confirm: {
       title: '¿Bloquear a {{name}}?',
-      body: 'No verás sus mensajes de chat. No se le avisa, y puedes desbloquearla cuando quieras.',
+      body: 'No verás sus mensajes de chat y no podrá escribirte. No se le avisa, y puedes desbloquearla cuando quieras.',
       inCall: 'En esta llamada la seguirás viendo y oyendo; solo se oculta su chat.',
       yes: 'Bloquear',
       no: 'Cancelar',
@@ -278,6 +280,60 @@ export const es: Translations = {
     notices: {
       blocked: 'Bloqueaste a {{name}}.',
       unblocked: 'Desbloqueaste a {{name}}.',
+    },
+  },
+  messages: {
+    title: 'Mensajes',
+    write: 'Mensaje',
+    writeLabel: 'Enviar mensaje a {{name}}',
+    answer: 'Responder solicitud',
+    answerLabel: 'Responder la solicitud de mensajes de {{name}}',
+    asked: 'Solicitud de mensajes enviada',
+    ipNote:
+      'Los mensajes van directamente entre los navegadores, así que cada persona podría ver la dirección IP de la otra.',
+    confirm: {
+      title: '¿Pedir permiso para escribir a {{name}}?',
+      body: 'Debe aceptar antes de que puedas escribirle. Si no acepta, la solicitud termina a los 30 días.',
+      yes: 'Enviar solicitud',
+      no: 'Cancelar',
+    },
+    incoming: 'Solicitudes de mensajes',
+    shared: 'Reuniones en común: {{titles}}',
+    accept: 'Aceptar',
+    acceptLabel: 'Aceptar a {{name}}',
+    decline: 'Rechazar',
+    declineLabel: 'Rechazar a {{name}}',
+    contacts: 'Contactos',
+    noContacts:
+      'Todavía no tienes contactos. Abre una reunión y elige «Mensaje» junto a una persona.',
+    notContact: 'Todavía no puedes escribir a esta persona.',
+    unread_one: '{{count}} mensaje nuevo',
+    unread_other: '{{count}} mensajes nuevos',
+    outgoing: 'Solicitudes que enviaste',
+    outgoingNote: 'Todavía no se aceptaron. Terminan 30 días después de enviarlas.',
+    notSaved: 'Los mensajes no se guardan. Desaparecen al recargar o cerrar esta pestaña.',
+    log: 'Mensajes con {{name}}',
+    empty: 'Todavía no hay mensajes.',
+    you: 'Tú',
+    label: 'Mensaje',
+    send: 'Enviar',
+    resend: 'Intentar de nuevo',
+    status: { sending: 'Enviando…', delivered: 'Entregado', failed: 'No entregado' },
+    blocked: 'Bloqueaste a esta persona. Desbloquéala para escribirle.',
+    connecting: 'Conectando…',
+    elsewhere: 'Los mensajes están abiertos en otra pestaña o dispositivo.',
+    useHere: 'Usar aquí',
+    problems: {
+      invalid: 'Escribe un mensaje de hasta 2000 caracteres.',
+      too_fast: 'Estás enviando mensajes demasiado rápido. Espera un momento.',
+    },
+    errors: {
+      notPossible: 'No puedes escribir a esta persona.',
+      changed: 'Esto ya no es posible. Si bloqueaste a esta persona, desbloquéala primero.',
+      limit: 'Tienes 20 solicitudes en espera. Espera a que se acepten o terminen algunas.',
+      rateLimited: 'Demasiados intentos. Espera un rato e inténtalo de nuevo.',
+      network: 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
+      unexpected: 'Algo salió mal. Inténtalo de nuevo.',
     },
   },
   notFound: {
