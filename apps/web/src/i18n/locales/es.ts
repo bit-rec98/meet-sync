@@ -229,7 +229,7 @@ export const es: Translations = {
     chat: {
       title: 'Chat',
       notSaved:
-        'Los mensajes van directamente a las personas que están ahora en la llamada, cifrados de extremo a extremo. No se guardan en ningún lugar y desaparecen cuando termina la llamada.',
+        'Los mensajes van directamente a las personas que están ahora en la llamada, cifrados y sin pasar por nuestro servidor. No se guardan en ningún lugar y desaparecen cuando termina la llamada.',
       messages: 'Mensajes',
       empty: 'Todavía no hay mensajes.',
       you: 'Tú',

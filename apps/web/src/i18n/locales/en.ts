@@ -225,7 +225,7 @@ export const en = {
     chat: {
       title: 'Chat',
       notSaved:
-        'Messages go straight to the people in the call right now, encrypted end to end. They are not saved anywhere and disappear when the call ends.',
+        'Messages go straight to the people in the call right now, encrypted, without passing through our server. They are not saved anywhere and disappear when the call ends.',
       messages: 'Messages',
       empty: 'No messages yet.',
       you: 'You',

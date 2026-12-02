@@ -109,7 +109,7 @@ meeting), `removed` (the host removed you, or you left the meeting through the A
 ## Chat in a call (not through the server)
 
 Chat does not use this WebSocket. Each pair of participants creates a WebRTC data channel on the connection
-they already share, so the text is end-to-end encrypted like the media and the server never sees it (ADR-008).
+they already share, so the text is end-to-end encrypted like the media and does not pass through the server (ADR-008).
 
 - Both ends create the channel themselves, with `label: CHAT_CHANNEL_LABEL` (`"chat"`), `id: CHAT_CHANNEL_ID`
   (`0`), `negotiated: true` and `ordered: true`, **before** making the offer or applying the remote offer. With an

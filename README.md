@@ -56,7 +56,7 @@ recording, guest access, video calls above the video participant limit.
   It does not pass through the application server (a TURN relay is used only when a direct
   connection is impossible).
 - **Chat in a call** also travels directly between browsers, over WebRTC data channels on the same
-  connections, so it is end-to-end encrypted too. The server never sees it, and nothing is saved.
+  connections, so it is end-to-end encrypted too. It does not pass through the server, and nothing is saved.
 - **WebSockets** carry _signaling_: presence (who joined or left) and the messages peers
   exchange to set up WebRTC connections.
 - **REST over HTTPS** handles accounts, authentication, and meeting management.
@@ -274,10 +274,15 @@ How it works, briefly:
 - **Limits of this version:** a dropped connection ends the call and the person rejoins by hand; there is no
   device picker or screen sharing; chat has no history, attachments or direct messages yet; the mesh is meant for the room sizes above, not for more.
 
+**What "end-to-end" means here.** Audio, video and chat text never pass through the server. The server does pass
+along the setup that connects two browsers, including the keys' fingerprints, and people do not check those. A
+hacked or dishonest server could therefore place itself in the middle. A direct connection can also show each
+person's IP address to the other.
+
 ## Blocking people
 
 Anyone can block a person they share a meeting with, in any state (scheduled, in progress, finished or
-cancelled), from the meeting details or from that person's tile in a call. Both ask for confirmation first. The
+cancelled), or have a message request with, from the meeting details or from that person's tile in a call. Both ask for confirmation first. The
 **Blocked people** page (linked in the header) lists your blocks and lets you unblock.
 
 - **What it does now:** you stop seeing the person's chat messages in calls, including their earlier messages in
@@ -286,10 +291,20 @@ cancelled), from the meeting details or from that person's tile in a call. Both 
 - **The blocked person is never told.** Nothing about a block is sent to them, and they cannot list who blocked them.
 - **Stored:** who blocked whom, and when (`user_blocks`), deleted with either account. Nothing else.
 - **API:** `PUT /api/v1/blocks/{userId}`, `DELETE /api/v1/blocks/{userId}` and `GET /api/v1/blocks` (see
-  `apps/api/openapi.yaml`). An unknown user, someone you share no meeting with, and yourself all get the same
+  `apps/api/openapi.yaml`). An unknown user, someone you have no link to, and yourself all get the same
   `404`, so blocking cannot reveal whether an account exists. Limited to 60 changes per hour per user.
 - In a call, the signaling protocol carries the block for the blocker only (`blockedByYou`, `set-block`,
   `peer-block-state`; see `packages/signaling-protocol/README.md`).
+
+## Message requests
+
+The first part of direct messages; sending messages and the screens are not built yet.
+
+- Someone must accept before you can message them. You can ask anyone you share a meeting with, unless it was cancelled.
+- A request has no text. It ends after 30 days, and you can have 20 that were not accepted.
+- If you are declined or blocked, it looks the same as no answer.
+- Stored: who asked whom, the answer, and the dates. No messages.
+- API: `/api/v1/message-requests` (see `apps/api/openapi.yaml`).
 
 ## Testing and quality checks
 
