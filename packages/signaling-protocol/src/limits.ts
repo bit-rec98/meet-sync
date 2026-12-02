@@ -28,4 +28,6 @@ export const CLOSE_CODES = {
   /** The user may not join (any more): the meeting closed, was cancelled, or access was lost. */
   notAllowed: 4004,
   roomFull: 4005,
+  /** A direct-message connection reached its maximum age: open a new one. */
+  expired: 4006,
 } as const;

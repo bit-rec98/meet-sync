@@ -1,6 +1,7 @@
 import type { Pool } from 'mysql2/promise';
 import { withTransaction } from '../db/transaction.js';
 import { DomainError } from '../errors.js';
+import type { MeetingEvents } from '../meetingEvents.js';
 import { blockPairsAmong, shareAMeeting } from '../repositories/blocks.js';
 import {
   answerRequest,
@@ -30,7 +31,15 @@ export type MessageRequestService = ReturnType<typeof createMessageRequestServic
  * unaccepted request looks the same to them, ends 30 days after it was made, and counts toward their
  * limit, whatever the answer was.
  */
-export function createMessageRequestService({ pool, now }: { pool: Pool; now: () => Date }) {
+export function createMessageRequestService({
+  pool,
+  now,
+  events,
+}: {
+  pool: Pool;
+  now: () => Date;
+  events: MeetingEvents;
+}) {
   const since = (): Date => new Date(now().getTime() - REQUEST_LIFETIME_DAYS * DAY_MS);
   const isOpen = (request: MessageRequestRecord): boolean =>
     request.status === 'accepted' || request.createdAt.getTime() > since().getTime();
@@ -40,9 +49,10 @@ export function createMessageRequestService({ pool, now }: { pool: Pool; now: ()
      * Asks to message someone. If they already asked this user, it counts as accepting. Asking
      * again changes nothing. Unknown people, strangers and oneself get the same `not_found`.
      */
-    request(userId: string, otherId: string): Promise<'pending' | 'accepted'> {
+    async request(userId: string, otherId: string): Promise<'pending' | 'accepted'> {
       if (userId === otherId) throw new DomainError('not_found');
-      return withTransaction(pool, async (db) => {
+      let tellOther = false;
+      const status = await withTransaction<'pending' | 'accepted'>(pool, async (db) => {
         await lockPeople(db, userId, otherId);
         const found = await findRequest(db, userId, otherId);
         const current = found && isOpen(found) ? found : null;
@@ -53,11 +63,14 @@ export function createMessageRequestService({ pool, now }: { pool: Pool; now: ()
         const blocks = await blockPairsAmong(db, [userId, otherId]);
         // Their own block, so saying so reveals nothing.
         if (blocks.some(([blocker]) => blocker === userId)) throw new DomainError('invalid_state');
+        // Someone who blocked this user hears nothing from them.
+        const heard = blocks.length === 0;
 
         if (current?.status === 'accepted') return 'accepted';
         if (current?.requesterId === userId) return 'pending';
         if (current) {
           await answerRequest(db, userId, otherId, 'accepted', now());
+          tellOther = heard;
           return 'accepted';
         }
         if ((await countOpenRequests(db, userId, since())) >= MAX_OPEN_REQUESTS) {
@@ -65,8 +78,18 @@ export function createMessageRequestService({ pool, now }: { pool: Pool; now: ()
         }
         if (found) await deleteRequest(db, userId, otherId); // expired
         await insertRequest(db, userId, otherId, now());
+        tellOther = heard;
         return 'pending';
       });
+      if (tellOther) events.requestsChanged(otherId);
+      return status;
+    },
+
+    /** Whether a direct connection between the two is allowed now. */
+    async canMessage(userId: string, otherId: string): Promise<boolean> {
+      const request = await findRequest(pool, userId, otherId);
+      const blocks = await blockPairsAmong(pool, [userId, otherId]);
+      return request?.status === 'accepted' && blocks.length === 0;
     },
 
     /** Accepts a pending request from `otherId`. Repeating it is harmless. */
@@ -98,8 +121,13 @@ export function createMessageRequestService({ pool, now }: { pool: Pool; now: ()
     },
   };
 
-  function answer(userId: string, otherId: string, status: 'accepted' | 'declined'): Promise<void> {
-    return withTransaction(pool, async (db) => {
+  async function answer(
+    userId: string,
+    otherId: string,
+    status: 'accepted' | 'declined',
+  ): Promise<void> {
+    let tellOther = false;
+    await withTransaction(pool, async (db) => {
       await lockPeople(db, userId, otherId);
       const request = await findRequest(db, userId, otherId);
       if (!request || request.recipientId !== userId || !isOpen(request)) {
@@ -110,6 +138,8 @@ export function createMessageRequestService({ pool, now }: { pool: Pool; now: ()
       if (request.status === status) return;
       if (request.status !== 'pending') throw new DomainError('invalid_state');
       await answerRequest(db, userId, otherId, status, now());
+      tellOther = status === 'accepted' && blocks.length === 0; // a decline is never announced
     });
+    if (tellOther) events.requestsChanged(otherId);
   }
 }

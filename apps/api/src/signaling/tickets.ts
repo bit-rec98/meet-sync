@@ -4,14 +4,14 @@ import { TICKET_TTL_SECONDS } from '@meet-sync/signaling-protocol';
 /** What a ticket proves: this user may open a signaling connection for this meeting. */
 export type TicketData = { userId: string; displayName: string; meetingId: string };
 
-export type TicketStore = {
+export type TicketStore<T = TicketData> = {
   /** Creates a ticket for the connection. Hand the returned value to the client; it is not stored. */
-  issue(data: TicketData): { ticket: string; expiresInSeconds: number };
+  issue(data: T): { ticket: string; expiresInSeconds: number };
   /**
    * Redeems a ticket. Returns what it proves, or null if it is unknown, malformed, expired or
    * already used. A ticket works exactly once.
    */
-  consume(ticket: string): TicketData | null;
+  consume(ticket: string): T | null;
   /** Number of tickets that have been issued and not used or expired yet. */
   size(): number;
 };
@@ -25,10 +25,13 @@ const keyOf = (ticket: string): string => createHash('sha256').update(ticket).di
  * Tickets live in memory, which is correct for the single API process this project runs
  * (ADR-001): they last 30 seconds and a restart only means clients ask for a new one.
  */
-export function createTicketStore(options: { now: () => Date; ttlSeconds?: number }): TicketStore {
+export function createTicketStore<T extends object = TicketData>(options: {
+  now: () => Date;
+  ttlSeconds?: number;
+}): TicketStore<T> {
   const ttlMs = (options.ttlSeconds ?? TICKET_TTL_SECONDS) * 1000;
   // Every ticket lives the same time, so insertion order is also expiry order.
-  const tickets = new Map<string, { data: TicketData; expiresAt: number }>();
+  const tickets = new Map<string, { data: T; expiresAt: number }>();
 
   function dropExpired(): void {
     const current = options.now().getTime();

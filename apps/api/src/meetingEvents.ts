@@ -8,9 +8,12 @@ export type MeetingEvents = {
   onMeetingCancelled(listener: (meetingId: string) => void): void;
   onInviteeRemoved(listener: (meetingId: string, userId: string) => void): void;
   onBlockChanged(listener: (blockerId: string, blockedId: string, blocked: boolean) => void): void;
+  /** Someone's message requests or contacts changed because of another person. */
+  onRequestsChanged(listener: (userId: string) => void): void;
   meetingCancelled(meetingId: string): void;
   inviteeRemoved(meetingId: string, userId: string): void;
   blockChanged(blockerId: string, blockedId: string, blocked: boolean): void;
+  requestsChanged(userId: string): void;
 };
 
 /**
@@ -23,6 +26,8 @@ export function createMeetingEvents(
   const cancelled: ((meetingId: string) => void)[] = [];
   const removed: ((meetingId: string, userId: string) => void)[] = [];
   const blockChanges: ((blockerId: string, blockedId: string, blocked: boolean) => void)[] = [];
+
+  const requestChanges: ((userId: string) => void)[] = [];
 
   function run(listeners: readonly (() => void)[]): void {
     for (const listener of listeners) {
@@ -38,6 +43,8 @@ export function createMeetingEvents(
     onMeetingCancelled: (listener) => void cancelled.push(listener),
     onInviteeRemoved: (listener) => void removed.push(listener),
     onBlockChanged: (listener) => void blockChanges.push(listener),
+    onRequestsChanged: (listener) => void requestChanges.push(listener),
+    requestsChanged: (userId) => run(requestChanges.map((listener) => () => listener(userId))),
     meetingCancelled: (meetingId) => run(cancelled.map((listener) => () => listener(meetingId))),
     inviteeRemoved: (meetingId, userId) =>
       run(removed.map((listener) => () => listener(meetingId, userId))),

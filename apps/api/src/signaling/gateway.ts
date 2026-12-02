@@ -4,6 +4,7 @@ import type { Duplex } from 'node:stream';
 import {
   CLOSE_CODES,
   MAX_MESSAGE_BYTES,
+  MESSAGING_PATH,
   SIGNALING_PATH,
   parseClientMessage,
   type ClientMessage,
@@ -145,6 +146,7 @@ export function createSignaling(dependencies: SignalingDependencies): Signaling 
 
     // Only the query string is read here; it carries the ticket, so it is never logged.
     const url = new URL(request.url ?? '/', 'http://localhost');
+    if (url.pathname === MESSAGING_PATH) return; // the direct-message gateway answers
     if (url.pathname !== SIGNALING_PATH) {
       rejectUpgrade(socket, 404, 'wrong_path');
       return;

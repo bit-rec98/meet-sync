@@ -36,6 +36,8 @@ export type AppServices = {
   blocks: BlockService;
   messageRequests: MessageRequestService;
   tickets: TicketStore;
+  /** Tickets for the direct-message connection; a call ticket cannot open it, nor the reverse. */
+  messageTickets: TicketStore<{ userId: string }>;
   events: MeetingEvents;
 };
 
@@ -67,8 +69,9 @@ export function createServices({
     }),
     meetings: createMeetingService({ pool, now }),
     blocks: createBlockService({ pool, now, events }),
-    messageRequests: createMessageRequestService({ pool, now }),
+    messageRequests: createMessageRequestService({ pool, now, events }),
     tickets: createTicketStore({ now }),
+    messageTickets: createTicketStore<{ userId: string }>({ now }),
     events,
   };
 }
@@ -87,7 +90,7 @@ export function createApp({
   rateLimits = DEFAULT_RATE_LIMITS,
   services = createServices({ pool, config, now, log }),
 }: AppDependencies): Express {
-  const { auth, meetings, blocks, messageRequests, tickets, events } = services;
+  const { auth, meetings, blocks, messageRequests, tickets, messageTickets, events } = services;
   const limiters = createRateLimiters(rateLimits);
 
   const app = express();
@@ -120,7 +123,15 @@ export function createApp({
   app.use('/api/v1/blocks', createBlockRouter({ auth, blocks, limiters }));
   app.use(
     '/api/v1',
-    createSignalingRouter({ auth, meetings, tickets, config: config.signaling, limiters, now }),
+    createSignalingRouter({
+      auth,
+      meetings,
+      tickets,
+      messageTickets,
+      config: config.signaling,
+      limiters,
+      now,
+    }),
   );
 
   app.use(handleNotFound);

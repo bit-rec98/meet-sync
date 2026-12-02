@@ -19,6 +19,7 @@ export type SignalingRouterDependencies = {
   auth: AuthService;
   meetings: MeetingService;
   tickets: TicketStore;
+  messageTickets: TicketStore<{ userId: string }>;
   config: SignalingConfig;
   limiters: RateLimiters;
   now: () => Date;
@@ -33,6 +34,7 @@ export function createSignalingRouter({
   auth,
   meetings,
   tickets,
+  messageTickets,
   config,
   limiters,
   now,
@@ -60,6 +62,11 @@ export function createSignalingRouter({
       res.status(201).json(body);
     },
   );
+
+  router.post('/message-tickets', requireAuth(auth), limiters.signaling, noStore, (_req, res) => {
+    const body: WsTicketResponse = messageTickets.issue({ userId: getAuthenticatedUserId(res) });
+    res.status(201).json(body);
+  });
 
   router.get('/ice-servers', requireAuth(auth), limiters.signaling, noStore, (_req, res) => {
     const body: IceServersResponse = {

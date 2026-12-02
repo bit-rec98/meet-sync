@@ -704,6 +704,29 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/RateLimited'
+  /message-tickets:
+    post:
+      tags: [Messages]
+      summary: Get a ticket to open the direct-message WebSocket
+      description: |
+        For `wss://<api host>/api/v1/ws/messages?ticket=<ticket>`. Valid for 30 seconds and works once. It cannot open
+        a call connection. Limited to 30 requests per minute per user (shared with `/ws-tickets`).
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: A ticket for one connection.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WsTicketResponse'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /ice-servers:
     get:
       tags: [Calls]
