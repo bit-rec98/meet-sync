@@ -1,6 +1,7 @@
 import mysql, { type Connection, type RowDataPacket } from 'mysql2/promise';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadMigrationDatabaseConfig } from '../config/env.js';
+import { connectionOptions } from './connectionOptions.js';
 import { checksumOf, loadMigrationFiles, runMigrations, type MigrationFile } from './migrator.js';
 
 // Uses an isolated history table and scratch tables so it never touches the real schema history.
@@ -25,8 +26,7 @@ describe('runMigrations', () => {
 
   beforeAll(async () => {
     connection = await mysql.createConnection({
-      ...loadMigrationDatabaseConfig(),
-      timezone: 'Z',
+      ...connectionOptions(loadMigrationDatabaseConfig()),
       multipleStatements: true,
     });
   });

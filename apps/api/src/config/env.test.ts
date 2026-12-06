@@ -30,6 +30,7 @@ describe('loadConfig', () => {
         database: 'app_db',
         user: 'runtime_user',
         password: 'runtime-secret-value',
+        ssl: false,
       },
       accessTokenSecret: SECRET,
       webOrigins: ['http://localhost:5173'],
@@ -97,6 +98,14 @@ describe('loadConfig', () => {
     expect(shortSecret).toThrow(/TURN_SHARED_SECRET/);
     expect(shortSecret).not.toThrow(/short-secret/);
     expect(loadConfig({ ...runtimeEnv, TURN_SHARED_SECRET: turnSecret }).signaling.turn).toBeNull();
+  });
+
+  it('turns on database TLS only with DB_SSL=true, and rejects anything but true or false', () => {
+    expect(loadConfig({ ...runtimeEnv, DB_SSL: 'true' }).database.ssl).toBe(true);
+    expect(loadConfig({ ...runtimeEnv, DB_SSL: 'false' }).database.ssl).toBe(false);
+    for (const bad of ['TRUE', '1', 'yes', 'on', '']) {
+      expect(() => loadConfig({ ...runtimeEnv, DB_SSL: bad }), bad).toThrow(/DB_SSL/);
+    }
   });
 
   it('reads explicit values', () => {
@@ -173,6 +182,12 @@ describe('loadMigrationDatabaseConfig', () => {
     const config = loadMigrationDatabaseConfig(databaseEnv);
     expect(config.user).toBe('migration_user');
     expect(config.password).toBe('migration-secret-value');
+  });
+
+  it('uses the same DB_SSL setting as the API', () => {
+    expect(loadMigrationDatabaseConfig(databaseEnv).ssl).toBe(false);
+    expect(loadMigrationDatabaseConfig({ ...databaseEnv, DB_SSL: 'true' }).ssl).toBe(true);
+    expect(() => loadMigrationDatabaseConfig({ ...databaseEnv, DB_SSL: 'yes' })).toThrow(/DB_SSL/);
   });
 
   it('does not need the API-only settings (secret, origins)', () => {

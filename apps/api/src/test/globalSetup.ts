@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import { loadMigrationDatabaseConfig } from '../config/env.js';
+import { connectionOptions } from '../db/connectionOptions.js';
 import { loadMigrationFiles, runMigrations } from '../db/migrator.js';
 
 /** Brings the test database schema up to date once before the test run. */
@@ -9,8 +10,7 @@ export default async function setup(): Promise<void> {
     throw new Error('Refusing to migrate a database whose name does not end in "_test"');
   }
   const connection = await mysql.createConnection({
-    ...config,
-    timezone: 'Z',
+    ...connectionOptions(config),
     multipleStatements: true,
   });
   try {

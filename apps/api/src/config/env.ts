@@ -30,6 +30,12 @@ const iceUrlListSchema = z
   )
   .refine((urls) => urls.every((url) => ICE_URL.test(url)));
 
+/** `true` or `false`, exactly: a typo must fail at start-up instead of quietly meaning one of them. */
+const flagSchema = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((value) => value === 'true');
+
 const participantLimitSchema = z.coerce.number().int().min(2).max(50);
 
 const runtimeEnvSchema = z
@@ -41,6 +47,8 @@ const runtimeEnvSchema = z
     DB_NAME: nonEmpty,
     DB_USER: nonEmpty,
     DB_PASSWORD: nonEmpty,
+    // Encrypted, certificate-checked connection to the database. Hosted databases require it.
+    DB_SSL: flagSchema,
     // HS256 signing key for access tokens: at least 32 characters of random data.
     JWT_ACCESS_SECRET: z.string().min(32),
     WEB_ORIGINS: originListSchema,
@@ -69,6 +77,7 @@ const migrationEnvSchema = z.object({
   DB_NAME: nonEmpty,
   DB_MIGRATION_USER: nonEmpty,
   DB_MIGRATION_PASSWORD: nonEmpty,
+  DB_SSL: flagSchema,
 });
 
 export type DatabaseConfig = {
@@ -77,6 +86,8 @@ export type DatabaseConfig = {
   database: string;
   user: string;
   password: string;
+  /** Use TLS (1.2 or later) and check the server's certificate against the system's trusted CAs. */
+  ssl: boolean;
 };
 
 export type AppConfig = {
@@ -124,6 +135,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       database: parsed.DB_NAME,
       user: parsed.DB_USER,
       password: parsed.DB_PASSWORD,
+      ssl: parsed.DB_SSL,
     },
     accessTokenSecret: parsed.JWT_ACCESS_SECRET,
     webOrigins: parsed.WEB_ORIGINS,
@@ -152,5 +164,6 @@ export function loadMigrationDatabaseConfig(env: NodeJS.ProcessEnv = process.env
     database: parsed.DB_NAME,
     user: parsed.DB_MIGRATION_USER,
     password: parsed.DB_MIGRATION_PASSWORD,
+    ssl: parsed.DB_SSL,
   };
 }

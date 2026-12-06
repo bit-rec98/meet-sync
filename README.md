@@ -88,6 +88,10 @@ The local database has three accounts, created on the first start of the contain
 - **Migration account** (`DB_MIGRATION_USER`): used only by `npm run migrate`; full rights on the application and test databases.
 - **Root** (`DB_ROOT_PASSWORD`): used only inside the container.
 
+Locally the database is reached without TLS. For a hosted database, set `DB_SSL=true`: the API and the
+migration command then use TLS 1.2 or later and accept only a certificate that is valid for `DB_HOST` and
+signed by an authority Node trusts. There is no setting to skip that check.
+
 The account setup script runs only when the data volume is created. After changing database names or
 passwords in `.env`, recreate the volume with `docker compose down -v` (this deletes local data).
 
