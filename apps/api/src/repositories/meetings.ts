@@ -155,6 +155,16 @@ export async function updateMeetingStatus(
   ]);
 }
 
+/**
+ * A row count written into the SQL text. TiDB rejects placeholders in LIMIT and OFFSET because the
+ * driver sends numbers as decimals, so these two are inlined, after checking they are whole,
+ * non-negative numbers: nothing else can reach the SQL this way.
+ */
+export function sqlCount(value: number): string {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('Invalid row count');
+  return String(value);
+}
+
 // "Not over yet" in SQL, matching isOver() in the meeting rules: the end instant counts as over.
 const NOT_OVER =
   "m.status = 'scheduled' AND DATE_ADD(m.starts_at, INTERVAL m.duration_minutes MINUTE) > ?";
@@ -190,8 +200,8 @@ export async function listMeetingsForUser(
        JOIN users u ON u.id = m.host_id
       WHERE ${where}
       ORDER BY m.starts_at ${direction}, m.id ${direction}
-      LIMIT ? OFFSET ?`,
-    [userId, ...whereParams, filter.limit, filter.offset],
+      LIMIT ${sqlCount(filter.limit)} OFFSET ${sqlCount(filter.offset)}`,
+    [userId, ...whereParams],
   );
 
   return {
