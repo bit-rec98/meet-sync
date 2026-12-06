@@ -733,7 +733,9 @@ paths:
       summary: ICE servers for a peer connection
       description: |
         STUN servers, and a TURN server when one is configured. TURN credentials are made for the caller and
-        expire one hour after they are issued; the secret they are derived from is never sent.
+        are time-limited: one hour with the API's own TURN server, 6 hours with Cloudflare's (the same ones are
+        returned during their first hour). The secret or token behind them is never sent. If Cloudflare cannot
+        be reached, the answer lists STUN servers only.
       security:
         - bearerAuth: []
       responses:

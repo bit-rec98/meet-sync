@@ -228,9 +228,16 @@ uses are in [`apps/api/openapi.yaml`](apps/api/openapi.yaml).
   invitee (or an invitee leaving) disconnects them.
 - **Protection:** messages are limited to 64 KiB, each connection has a message rate limit, silent
   connections are dropped, and a connection must join within 10 seconds. Tickets and call content are never logged.
-- **ICE servers:** `GET /api/v1/ice-servers` returns STUN servers (`STUN_URLS`) and, when `TURN_URLS` and
-  `TURN_SHARED_SECRET` are set, TURN credentials made for the user that expire after one hour. TURN is for
-  people behind restrictive networks and is optional.
+- **ICE servers:** `GET /api/v1/ice-servers` returns STUN servers (`STUN_URLS`) and, when a TURN service is
+  configured, TURN credentials made for the user. TURN is for people behind restrictive networks and is
+  optional. There are two kinds, and only one can be set:
+  - **A TURN server of your own** (such as coturn), with `TURN_URLS` and `TURN_SHARED_SECRET`. The API makes
+    the credentials itself; they expire after one hour.
+  - **Cloudflare's TURN service**, with `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN`. The API asks
+    Cloudflare for credentials that last 6 hours, and gives the same person the same ones during the first
+    hour, so every call can run for at least 5 hours. If Cloudflare does not answer within 5 seconds or
+    answers with an error, the call goes ahead with STUN only and the API logs `turn_unavailable` with the
+    reason. The token never reaches the browser or the logs.
 - **Limits of this version:** rooms live in the memory of one API process, so a restart ends all calls
   (people are told the service is restarting and can rejoin from the screen). A running call is not cut off at the meeting's end time; nobody new
   can join after it. There is no "end the meeting for everyone" yet (cancelling ends the call).

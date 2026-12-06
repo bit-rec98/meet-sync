@@ -46,6 +46,8 @@ export function createTestContext(
     rateLimits?: RateLimitSettings;
     secureCookies?: boolean;
     signaling?: Partial<SignalingConfig>;
+    /** Stands in for Cloudflare's TURN API. */
+    fetch?: typeof fetch;
   } = {},
 ): TestContext {
   const pool = createTestPool();
@@ -59,7 +61,13 @@ export function createTestContext(
   const clock = { current: new Date() };
   const now = () => clock.current;
   const log = (entry: LogEntry): void => void logs.push(entry);
-  const services = createServices({ pool, config, now, log });
+  const services = createServices({
+    pool,
+    config,
+    now,
+    log,
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+  });
   const app = createApp({
     pool,
     config,

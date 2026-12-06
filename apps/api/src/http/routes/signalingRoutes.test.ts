@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestContext, LENIENT_RATE_LIMITS } from '../../test/app.js';
 import { clearAllTables } from '../../test/database.js';
 import { createPeople, scheduleMeeting, type Person } from '../../test/scenario.js';
@@ -12,7 +12,11 @@ const TURN_SECRET = 'turn-shared-secret-for-tests-0123456789';
 const context = createTestContext({
   signaling: {
     stunUrls: ['stun:stun.example:3478'],
-    turn: { urls: ['turn:relay.example:3478'], sharedSecret: TURN_SECRET },
+    turn: {
+      provider: 'shared-secret',
+      urls: ['turn:relay.example:3478'],
+      sharedSecret: TURN_SECRET,
+    },
   },
 });
 const { app, services, clock } = context;
@@ -192,5 +196,51 @@ describe('GET /ice-servers', () => {
     const response = await ice(host);
     const expiry = Number(response.body.iceServers[1].username.split(':')[0]);
     expect(expiry).toBe(Math.floor(clock.current.getTime() / 1000) + 3600);
+  });
+});
+
+describe('GET /ice-servers with Cloudflare TURN', () => {
+  const TOKEN = 'cloudflare-turn-token-for-route-tests-0123';
+  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json(
+      {
+        iceServers: [
+          { urls: ['stun:stun.cloudflare.com:3478'] },
+          { urls: ['turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' },
+        ],
+      },
+      { status: 201 },
+    ),
+  );
+  const cloudflare = createTestContext({
+    signaling: {
+      stunUrls: ['stun:stun.example:3478'],
+      turn: { provider: 'cloudflare', keyId: 'key-id', apiToken: TOKEN },
+    },
+    fetch,
+  });
+  afterAll(() => cloudflare.close());
+
+  it("lists our STUN server and Cloudflare's TURN credentials, never the token", async () => {
+    const [person] = (await createPeople(cloudflare, ['Cleo'])) as [Person];
+    const response = await request(cloudflare.app)
+      .get(ICE)
+      .set('Authorization', await person.bearer());
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({
+      iceServers: [
+        { urls: ['stun:stun.example:3478'] },
+        { urls: ['turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' },
+      ],
+    });
+    expect(JSON.stringify(response.body)).not.toContain(TOKEN);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask Cloudflare for people who are not signed in', async () => {
+    fetch.mockClear();
+    expect((await request(cloudflare.app).get(ICE)).status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
