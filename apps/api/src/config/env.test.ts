@@ -30,6 +30,7 @@ describe('loadConfig', () => {
         database: 'app_db',
         user: 'runtime_user',
         password: 'runtime-secret-value',
+        ssl: false,
       },
       accessTokenSecret: SECRET,
       webOrigins: ['http://localhost:5173'],
@@ -82,6 +83,7 @@ describe('loadConfig', () => {
       TURN_SHARED_SECRET: turnSecret,
     });
     expect(config.signaling.turn).toEqual({
+      provider: 'shared-secret',
       urls: ['turn:relay.example:3478', 'turns:relay.example:5349'],
       sharedSecret: turnSecret,
     });
@@ -97,6 +99,45 @@ describe('loadConfig', () => {
     expect(shortSecret).toThrow(/TURN_SHARED_SECRET/);
     expect(shortSecret).not.toThrow(/short-secret/);
     expect(loadConfig({ ...runtimeEnv, TURN_SHARED_SECRET: turnSecret }).signaling.turn).toBeNull();
+  });
+
+  it('uses Cloudflare TURN with a key and its token, requires both, and refuses two TURN services', () => {
+    const cloudflare = {
+      CLOUDFLARE_TURN_KEY_ID: 'key-id-0123',
+      CLOUDFLARE_TURN_API_TOKEN: 'cloudflare-token-value-0123456789',
+    };
+    expect(loadConfig({ ...runtimeEnv, ...cloudflare }).signaling.turn).toEqual({
+      provider: 'cloudflare',
+      keyId: 'key-id-0123',
+      apiToken: 'cloudflare-token-value-0123456789',
+    });
+
+    const { CLOUDFLARE_TURN_API_TOKEN: _token, ...onlyKey } = cloudflare;
+    expect(() => loadConfig({ ...runtimeEnv, ...onlyKey })).toThrow(/CLOUDFLARE_TURN_API_TOKEN/);
+    const { CLOUDFLARE_TURN_KEY_ID: _key, ...onlyToken } = cloudflare;
+    const tokenWithoutKey = () => loadConfig({ ...runtimeEnv, ...onlyToken });
+    expect(tokenWithoutKey).toThrow(/CLOUDFLARE_TURN_KEY_ID/);
+    expect(tokenWithoutKey).not.toThrow(/cloudflare-token-value/);
+    expect(() => loadConfig({ ...runtimeEnv, CLOUDFLARE_TURN_KEY_ID: '' })).toThrow(
+      /CLOUDFLARE_TURN_KEY_ID/,
+    );
+
+    const both = () =>
+      loadConfig({
+        ...runtimeEnv,
+        ...cloudflare,
+        TURN_URLS: 'turn:relay.example:3478',
+        TURN_SHARED_SECRET: 't'.repeat(40),
+      });
+    expect(both).toThrow(/TURN_URLS/);
+  });
+
+  it('turns on database TLS only with DB_SSL=true, and rejects anything but true or false', () => {
+    expect(loadConfig({ ...runtimeEnv, DB_SSL: 'true' }).database.ssl).toBe(true);
+    expect(loadConfig({ ...runtimeEnv, DB_SSL: 'false' }).database.ssl).toBe(false);
+    for (const bad of ['TRUE', '1', 'yes', 'on', '']) {
+      expect(() => loadConfig({ ...runtimeEnv, DB_SSL: bad }), bad).toThrow(/DB_SSL/);
+    }
   });
 
   it('reads explicit values', () => {
@@ -173,6 +214,12 @@ describe('loadMigrationDatabaseConfig', () => {
     const config = loadMigrationDatabaseConfig(databaseEnv);
     expect(config.user).toBe('migration_user');
     expect(config.password).toBe('migration-secret-value');
+  });
+
+  it('uses the same DB_SSL setting as the API', () => {
+    expect(loadMigrationDatabaseConfig(databaseEnv).ssl).toBe(false);
+    expect(loadMigrationDatabaseConfig({ ...databaseEnv, DB_SSL: 'true' }).ssl).toBe(true);
+    expect(() => loadMigrationDatabaseConfig({ ...databaseEnv, DB_SSL: 'yes' })).toThrow(/DB_SSL/);
   });
 
   it('does not need the API-only settings (secret, origins)', () => {

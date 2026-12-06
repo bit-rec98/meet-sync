@@ -30,6 +30,12 @@ const iceUrlListSchema = z
   )
   .refine((urls) => urls.every((url) => ICE_URL.test(url)));
 
+/** `true` or `false`, exactly: a typo must fail at start-up instead of quietly meaning one of them. */
+const flagSchema = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((value) => value === 'true');
+
 const participantLimitSchema = z.coerce.number().int().min(2).max(50);
 
 const runtimeEnvSchema = z
@@ -41,6 +47,8 @@ const runtimeEnvSchema = z
     DB_NAME: nonEmpty,
     DB_USER: nonEmpty,
     DB_PASSWORD: nonEmpty,
+    // Encrypted, certificate-checked connection to the database. Hosted databases require it.
+    DB_SSL: flagSchema,
     // HS256 signing key for access tokens: at least 32 characters of random data.
     JWT_ACCESS_SECRET: z.string().min(32),
     WEB_ORIGINS: originListSchema,
@@ -56,10 +64,24 @@ const runtimeEnvSchema = z
     // per user with the shared secret (the same one configured in the TURN server).
     TURN_URLS: iceUrlListSchema.default([]),
     TURN_SHARED_SECRET: z.string().min(32).optional(),
+    // Or Cloudflare's TURN service, which issues credentials through its API instead. The API
+    // token is the TURN key's secret, shown once when the key is created.
+    CLOUDFLARE_TURN_KEY_ID: nonEmpty.optional(),
+    CLOUDFLARE_TURN_API_TOKEN: nonEmpty.optional(),
   })
   .superRefine((env, context) => {
+    const required = (name: string) =>
+      context.addIssue({ code: 'custom', path: [name], message: 'required' });
     if (env.TURN_URLS.length > 0 && env.TURN_SHARED_SECRET === undefined) {
-      context.addIssue({ code: 'custom', path: ['TURN_SHARED_SECRET'], message: 'required' });
+      required('TURN_SHARED_SECRET');
+    }
+    const cloudflareKey = env.CLOUDFLARE_TURN_KEY_ID !== undefined;
+    const cloudflareToken = env.CLOUDFLARE_TURN_API_TOKEN !== undefined;
+    if (cloudflareKey && !cloudflareToken) required('CLOUDFLARE_TURN_API_TOKEN');
+    if (cloudflareToken && !cloudflareKey) required('CLOUDFLARE_TURN_KEY_ID');
+    // One TURN service at a time, so it is never unclear which one calls use.
+    if ((cloudflareKey || cloudflareToken) && env.TURN_URLS.length > 0) {
+      context.addIssue({ code: 'custom', path: ['TURN_URLS'], message: 'conflicts' });
     }
   });
 
@@ -69,6 +91,7 @@ const migrationEnvSchema = z.object({
   DB_NAME: nonEmpty,
   DB_MIGRATION_USER: nonEmpty,
   DB_MIGRATION_PASSWORD: nonEmpty,
+  DB_SSL: flagSchema,
 });
 
 export type DatabaseConfig = {
@@ -77,6 +100,8 @@ export type DatabaseConfig = {
   database: string;
   user: string;
   password: string;
+  /** Use TLS (1.2 or later) and check the server's certificate against the system's trusted CAs. */
+  ssl: boolean;
 };
 
 export type AppConfig = {
@@ -92,11 +117,16 @@ export type AppConfig = {
   signaling: SignalingConfig;
 };
 
+/** A TURN server of our own that shares a secret with us, or Cloudflare's TURN service. */
+export type TurnConfig =
+  | { provider: 'shared-secret'; urls: string[]; sharedSecret: string }
+  | { provider: 'cloudflare'; keyId: string; apiToken: string };
+
 export type SignalingConfig = {
   maxParticipants: { audio: number; video: number };
   stunUrls: string[];
   /** Present only when a TURN relay is configured. */
-  turn: { urls: string[]; sharedSecret: string } | null;
+  turn: TurnConfig | null;
 };
 
 /**
@@ -112,6 +142,27 @@ function parseEnv<T extends z.ZodType>(schema: T, env: NodeJS.ProcessEnv): z.inf
   return result.data;
 }
 
+function turnConfig(parsed: z.infer<typeof runtimeEnvSchema>): TurnConfig | null {
+  if (
+    parsed.CLOUDFLARE_TURN_KEY_ID !== undefined &&
+    parsed.CLOUDFLARE_TURN_API_TOKEN !== undefined
+  ) {
+    return {
+      provider: 'cloudflare',
+      keyId: parsed.CLOUDFLARE_TURN_KEY_ID,
+      apiToken: parsed.CLOUDFLARE_TURN_API_TOKEN,
+    };
+  }
+  if (parsed.TURN_URLS.length > 0 && parsed.TURN_SHARED_SECRET !== undefined) {
+    return {
+      provider: 'shared-secret',
+      urls: parsed.TURN_URLS,
+      sharedSecret: parsed.TURN_SHARED_SECRET,
+    };
+  }
+  return null;
+}
+
 /** Configuration of the running API. Uses the restricted runtime database account. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = parseEnv(runtimeEnvSchema, env);
@@ -124,6 +175,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       database: parsed.DB_NAME,
       user: parsed.DB_USER,
       password: parsed.DB_PASSWORD,
+      ssl: parsed.DB_SSL,
     },
     accessTokenSecret: parsed.JWT_ACCESS_SECRET,
     webOrigins: parsed.WEB_ORIGINS,
@@ -135,10 +187,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         video: parsed.MAX_PARTICIPANTS_VIDEO,
       },
       stunUrls: parsed.STUN_URLS,
-      turn:
-        parsed.TURN_URLS.length > 0 && parsed.TURN_SHARED_SECRET !== undefined
-          ? { urls: parsed.TURN_URLS, sharedSecret: parsed.TURN_SHARED_SECRET }
-          : null,
+      turn: turnConfig(parsed),
     },
   };
 }
@@ -152,5 +201,6 @@ export function loadMigrationDatabaseConfig(env: NodeJS.ProcessEnv = process.env
     database: parsed.DB_NAME,
     user: parsed.DB_MIGRATION_USER,
     password: parsed.DB_MIGRATION_PASSWORD,
+    ssl: parsed.DB_SSL,
   };
 }

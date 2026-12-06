@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import type { DatabaseConfig } from '../config/env.js';
+import { connectionOptions } from './connectionOptions.js';
 
 const CONNECTION_LIMIT = 10;
 
@@ -9,13 +10,7 @@ const CONNECTION_LIMIT = 10;
  */
 export function createPool(config: DatabaseConfig): mysql.Pool {
   return mysql.createPool({
-    host: config.host,
-    port: config.port,
-    database: config.database,
-    user: config.user,
-    password: config.password,
-    charset: 'utf8mb4',
-    timezone: 'Z', // all DATETIME values are UTC
+    ...connectionOptions(config),
     connectionLimit: CONNECTION_LIMIT,
   });
 }

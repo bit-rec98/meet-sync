@@ -23,6 +23,7 @@ import {
   type MessageRequestService,
 } from './services/messageRequestService.js';
 import { createAccessTokenService } from './services/tokens.js';
+import { createIceServerSource, type IceServerSource } from './signaling/iceServers.js';
 import { createTicketStore, type TicketStore } from './signaling/tickets.js';
 
 /**
@@ -39,6 +40,8 @@ export type AppServices = {
   /** Tickets for the direct-message connection; a call ticket cannot open it, nor the reverse. */
   messageTickets: TicketStore<{ userId: string }>;
   events: MeetingEvents;
+  /** STUN and TURN servers for calls, with TURN credentials made for each person. */
+  iceServers: IceServerSource;
 };
 
 export type ServiceDependencies = {
@@ -47,6 +50,8 @@ export type ServiceDependencies = {
   /** Clock used for token and ticket lifetimes and for the meeting rules; replaced in tests. */
   now?: () => Date;
   log?: Logger;
+  /** Used to ask Cloudflare for TURN credentials; replaced in tests. */
+  fetch?: typeof fetch;
 };
 
 export function createServices({
@@ -54,6 +59,7 @@ export function createServices({
   config,
   now = () => new Date(),
   log = consoleLogger,
+  fetch,
 }: ServiceDependencies): AppServices {
   const events = createMeetingEvents((error) => {
     log({
@@ -73,6 +79,12 @@ export function createServices({
     tickets: createTicketStore({ now }),
     messageTickets: createTicketStore<{ userId: string }>({ now }),
     events,
+    iceServers: createIceServerSource({
+      config: config.signaling,
+      now,
+      log,
+      ...(fetch ? { fetch } : {}),
+    }),
   };
 }
 
@@ -90,7 +102,8 @@ export function createApp({
   rateLimits = DEFAULT_RATE_LIMITS,
   services = createServices({ pool, config, now, log }),
 }: AppDependencies): Express {
-  const { auth, meetings, blocks, messageRequests, tickets, messageTickets, events } = services;
+  const { auth, meetings, blocks, messageRequests, tickets, messageTickets, events, iceServers } =
+    services;
   const limiters = createRateLimiters(rateLimits);
 
   const app = express();
@@ -128,9 +141,8 @@ export function createApp({
       meetings,
       tickets,
       messageTickets,
-      config: config.signaling,
+      iceServers,
       limiters,
-      now,
     }),
   );
 

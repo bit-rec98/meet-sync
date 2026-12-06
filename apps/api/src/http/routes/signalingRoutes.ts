@@ -4,10 +4,9 @@ import {
   type WsTicketResponse,
 } from '@meet-sync/signaling-protocol';
 import { Router } from 'express';
-import type { SignalingConfig } from '../../config/env.js';
 import type { AuthService } from '../../services/authService.js';
 import type { MeetingService } from '../../services/meetingService.js';
-import { buildIceServers } from '../../signaling/iceServers.js';
+import type { IceServerSource } from '../../signaling/iceServers.js';
 import type { TicketStore } from '../../signaling/tickets.js';
 import { noStore } from '../middleware/noStore.js';
 import type { RateLimiters } from '../middleware/rateLimits.js';
@@ -20,9 +19,8 @@ export type SignalingRouterDependencies = {
   meetings: MeetingService;
   tickets: TicketStore;
   messageTickets: TicketStore<{ userId: string }>;
-  config: SignalingConfig;
+  iceServers: IceServerSource;
   limiters: RateLimiters;
-  now: () => Date;
 };
 
 /**
@@ -35,9 +33,8 @@ export function createSignalingRouter({
   meetings,
   tickets,
   messageTickets,
-  config,
+  iceServers,
   limiters,
-  now,
 }: SignalingRouterDependencies): Router {
   const router = Router();
 
@@ -68,9 +65,9 @@ export function createSignalingRouter({
     res.status(201).json(body);
   });
 
-  router.get('/ice-servers', requireAuth(auth), limiters.signaling, noStore, (_req, res) => {
+  router.get('/ice-servers', requireAuth(auth), limiters.signaling, noStore, async (_req, res) => {
     const body: IceServersResponse = {
-      iceServers: buildIceServers(config, getAuthenticatedUserId(res), now()),
+      iceServers: await iceServers.forUser(getAuthenticatedUserId(res)),
     };
     res.json(body);
   });
