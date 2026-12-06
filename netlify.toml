@@ -1,10 +1,23 @@
-# Netlify serves the website (apps/web). The API and WebSockets run elsewhere.
+# Netlify serves the website (apps/web). The API and WebSockets run on Render.
 # The build runs from the repository root: the website needs the shared protocol package,
 # and the only package-lock.json is here. Node's version comes from .nvmrc.
 
 [build]
   command = "npm run build:protocol && npm run build -w @meet-sync/web"
   publish = "apps/web/dist"
+
+[build.environment]
+  # Where the browser opens the call and message WebSockets: straight to Render, because Netlify
+  # cannot pass WebSockets on. Public, not a secret: it ends up in the built JavaScript.
+  VITE_SIGNALING_URL = "wss://meet-sync-im78.onrender.com/api/v1/ws"
+
+# REST calls stay on this site's address and Netlify passes them to Render, so the login cookie
+# is first-party (SameSite=Strict). Rules apply in order: this one must come before the app's.
+[[redirects]]
+  from = "/api/*"
+  to = "https://meet-sync-im78.onrender.com/api/:splat"
+  status = 200
+  force = true
 
 # Page links such as /meetings/123 must load the app instead of a 404.
 [[redirects]]
