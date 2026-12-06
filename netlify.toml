@@ -1,0 +1,13 @@
+# Netlify serves the website (apps/web). The API and WebSockets run elsewhere.
+# The build runs from the repository root: the website needs the shared protocol package,
+# and the only package-lock.json is here. Node's version comes from .nvmrc.
+
+[build]
+  command = "npm run build:protocol && npm run build -w @meet-sync/web"
+  publish = "apps/web/dist"
+
+# Page links such as /meetings/123 must load the app instead of a 404.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
